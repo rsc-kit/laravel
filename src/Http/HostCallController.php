@@ -28,6 +28,7 @@ class HostCallController
             return new JsonResponse(['error' => 'Bad or missing host secret.'], 403);
         }
 
+        $before = self::sessionBeforePrefetch($request);
         self::believeClientIp($request);
         self::believeClientUserAgent($request);
         self::notePage($request);
@@ -39,6 +40,8 @@ class HostCallController
         $body = json_decode($request->getContent(), true);
 
         if (! is_array($body)) {
+            self::restoreAfterPrefetch($request, $before);
+
             return new JsonResponse(['error' => 'A host call body must be a JSON object.'], 400);
         }
 
@@ -51,12 +54,14 @@ class HostCallController
         // an action - a single call, never batched - still gets its cookies.
         if (isset($body['calls'])) {
             if ($refusal = $this->dispatcher->batchRefusal($body)) {
+                self::restoreAfterPrefetch($request, $before);
+
                 return new JsonResponse($refusal['reply'], $refusal['status']);
             }
 
             $calls = $body['calls'];
 
-            return new StreamedResponse(function () use ($calls, $request) {
+            return new StreamedResponse(function () use ($calls, $request, $before) {
                 self::drainOutputBuffers();
 
                 // That save aged the flash too, and took with it what the
@@ -83,6 +88,7 @@ class HostCallController
                     // ages the flash data, and a second one in one request
                     // discards what the first kept for the next.
                     if ($request->hasSession()) {
+                        self::restoreAfterPrefetch($request, $before);
                         $request->session()->save();
                     }
                 }
@@ -96,7 +102,61 @@ class HostCallController
 
         ['status' => $status, 'json' => $json] = $this->dispatcher->respond($body);
 
+        // StartSession saves once this returns.
+        self::restoreAfterPrefetch($request, $before);
+
         return new JsonResponse($json, $status, [], 0, true);
+    }
+
+    /**
+     * What the visitor's session held when a prefetch's call began.
+     *
+     * A prefetch is a page the visitor has not opened: its link came into
+     * view, or was hovered. Its guards still run and its reads still answer,
+     * but nothing it does is kept. The `auth` middleware on a settings link,
+     * prefetched just after logout, stored it as url.intended, and the next
+     * sign-in landed there instead of on the dashboard. A flash would be
+     * spent the same way, by a page nobody saw.
+     *
+     * Null when the call is not a prefetch's. A cookie queued during one is
+     * dropped by the renderer.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function sessionBeforePrefetch(Request $request): ?array
+    {
+        if ($request->header(HostCallDispatcher::PREFETCH_HEADER) !== '1') {
+            return null;
+        }
+
+        $request->attributes->set(HostCallDispatcher::PREFETCH_ATTRIBUTE, true);
+
+        return $request->hasSession() ? $request->session()->all() : null;
+    }
+
+    /**
+     * Put the session back as the prefetch found it, before it is saved.
+     *
+     * The save still runs, and it ages the flash: what was handed to this
+     * request would be gone at the next. So what the session held is put
+     * back as not yet handed to anyone - new rather than old - and the save
+     * ages it into exactly the state it was in.
+     *
+     * @param  array<string, mixed>|null  $before
+     */
+    private static function restoreAfterPrefetch(Request $request, ?array $before): void
+    {
+        if ($before === null) {
+            return;
+        }
+
+        $before['_flash'] = [
+            'old' => [],
+            'new' => array_values(array_unique([...(array) ($before['_flash']['old'] ?? []), ...(array) ($before['_flash']['new'] ?? [])])),
+        ];
+
+        $request->session()->flush();
+        $request->session()->replace($before);
     }
 
     /**
