@@ -129,7 +129,10 @@ class HostCallController
             return null;
         }
 
-        $request->attributes->set(HostCallDispatcher::PREFETCH_ATTRIBUTE, true);
+        // Laravel's own word for it: $request->prefetch() reads Sec-Purpose,
+        // so app code and packages that already skip work on a browser's
+        // prefetch skip it on this one too. Believed only past the secret.
+        $request->headers->set('Sec-Purpose', 'prefetch');
 
         return $request->hasSession() ? $request->session()->all() : null;
     }

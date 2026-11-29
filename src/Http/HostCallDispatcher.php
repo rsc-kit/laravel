@@ -52,9 +52,6 @@ class HostCallDispatcher
     /** A call made for a prefetch: a page the visitor has not opened yet. */
     public const PREFETCH_HEADER = 'X-Rsc-Prefetch';
 
-    /** Set on the call's request when it is a prefetch's, past the secret - see Rsc::prefetching(). */
-    public const PREFETCH_ATTRIBUTE = 'rsc.prefetch';
-
     /** Where the page an action was posted from is kept on the call's request. */
     public const PAGE_ATTRIBUTE = 'rsc.page';
 
