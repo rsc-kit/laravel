@@ -279,6 +279,9 @@ and stored with the page. Do not mark anything: there is no attribute for it.
   streams. The build report names the call and what it read.
 - `await connection()` before a call keeps it per request. Use it for data
   that must be fresh on every load.
+- A Pennant flag is decided for the signed-in user, so `Feature::active()`
+  streams per visitor under `<Suspense>`. A flag decided for nobody,
+  `Feature::for(null)->active()`, is answered at build and stored with the page.
 - A stored answer lasts until the next build. No tag, `Rsc::changed()` or
   `cache()` refreshes a page stored whole; `export const revalidate` does it on
   a timer, and such a page is not stored at build.
@@ -456,6 +459,20 @@ controller signature to bind implicitly from - register
 It fails closed: only a pipeline that reaches the end lets the page render. A
 middleware that aborts, redirects or errors refuses it. Never put an access
 check in a layout: a navigation skips layouts the browser already holds.
+
+A link the browser prefetches - in view, hovered, touched - runs its
+middleware and `rpc()` calls ahead of the click. Since 0.36 that call leaves
+the visitor's session as it found it and drops a cookie it queues, so `auth`
+and `password.confirm` remember where to come back to only when the visitor
+actually goes there. `$request->prefetch()` - Laravel's own question - is true
+on it, in a middleware or a function. Ask it before any other side effect a
+hover must not cause, like counting a view or sending a mail:
+
+```php
+if (! $request->prefetch()) {
+    $post->increment('views');
+}
+```
 
 `auth` sends a guest to `route('login')`, as on any Laravel route, and the
 page redirects there. Every page route is named after its path - a parameter
