@@ -299,10 +299,10 @@ class CallableRegistry
             }
 
             if (is_string($callable)) {
-                $this->authorize($callable, '__invoke');
+                $this->authorize($callable, '__invoke', $validate);
                 $this->resolveFormRequest(new ReflectionMethod($callable, '__invoke'), $args, $validate);
             } elseif (is_array($callable)) {
-                $this->authorize($callable[0], $callable[1]);
+                $this->authorize($callable[0], $callable[1], $validate);
                 $this->resolveFormRequest(new ReflectionMethod($callable[0], $callable[1]), $args, $validate);
             } else {
                 $this->resolveFormRequest(new ReflectionFunction($callable), $args, $validate);
@@ -434,7 +434,10 @@ class CallableRegistry
      * @throws AuthenticationException
      * @throws AuthorizationException
      */
-    private function authorize(string $class, string $method): void
+    /**
+     * @param  list<string>|null  $validate  the fields a check names, or null for a run
+     */
+    private function authorize(string $class, string $method, ?array $validate = null): void
     {
         $cacheKey = "{$class}::{$method}";
 
@@ -444,7 +447,7 @@ class CallableRegistry
 
         $attrs = $this->attributeCache[$cacheKey];
 
-        $this->runMiddleware($attrs['middleware'], $attrs['without']);
+        $this->runMiddleware($attrs['middleware'], $attrs['without'], $validate);
     }
 
     /**
@@ -601,8 +604,9 @@ class CallableRegistry
      *
      * @param  list<Closure|string>  $middleware
      * @param  list<string>  $without
+     * @param  list<string>|null  $validate  the fields a check names, or null for a run
      */
-    private function runMiddleware(array $middleware, array $without): void
+    private function runMiddleware(array $middleware, array $without, ?array $validate = null): void
     {
         // The page's params bound as a route's are: Laravel's own middleware,
         // in the place its priority gives it among the guards.
@@ -616,11 +620,22 @@ class CallableRegistry
 
         $resolved = $this->container->make(Router::class)->resolveMiddleware($middleware, $without);
 
+        // Against the page the action was posted from, when the renderer
+        // said which: `signed` checks the link the visitor followed to it,
+        // not this endpoint's url, and `can:update,post` finds {post}.
+        $request = $this->page ?? $this->container->make('request');
+
+        // A check is precognitive before the guards run, not only once the
+        // form request is built: a limiter that can't tell a field checked
+        // on blur from a submit counted every one, and a form of four fields
+        // spent a throttle:5,1 before it was sent. The guards still run - a
+        // check skipping them would be an unthrottled way to ask a rule like
+        // unique:users,email - but they can tell, as on a Laravel route.
+        // Marked for the guards only: the request is shared.
+        $restore = $validate === null ? null : $this->markPrecognitive($request, $validate);
+
         try {
-            // Against the page the action was posted from, when the renderer
-            // said which: `signed` checks the link the visitor followed to
-            // it, not this endpoint's url, and `can:update,post` finds {post}.
-            (new RouteMiddleware($this->container))->throughRequest($resolved, $this->page ?? $this->container->make('request'));
+            (new RouteMiddleware($this->container))->throughRequest($resolved, $request);
         } catch (RouteNotFoundException $e) {
             // `auth` asks for route('login') before it refuses, to have
             // somewhere to send the guest. A call sends nobody anywhere: it
@@ -630,7 +645,44 @@ class CallableRegistry
             }
 
             throw new AuthenticationException;
+        } finally {
+            if ($restore !== null) {
+                $restore();
+            }
         }
+    }
+
+    /**
+     * Mark a request as a check of these fields, as Laravel's
+     * HandlePrecognitiveRequests does, and hand back what undoes it.
+     *
+     * @param  list<string>  $validate
+     * @return Closure(): void
+     */
+    private function markPrecognitive(Request $request, array $validate): Closure
+    {
+        $attribute = $request->attributes->get('precognitive');
+        $headers = [
+            'Precognition' => $request->headers->get('Precognition'),
+            'Precognition-Validate-Only' => $request->headers->get('Precognition-Validate-Only'),
+        ];
+
+        $request->attributes->set('precognitive', true);
+        $request->headers->set('Precognition', 'true');
+
+        if ($validate !== []) {
+            $request->headers->set('Precognition-Validate-Only', implode(',', $validate));
+        }
+
+        return function () use ($request, $attribute, $headers): void {
+            $attribute === null
+                ? $request->attributes->remove('precognitive')
+                : $request->attributes->set('precognitive', $attribute);
+
+            foreach ($headers as $name => $value) {
+                $value === null ? $request->headers->remove($name) : $request->headers->set($name, $value);
+            }
+        };
     }
 
     /**

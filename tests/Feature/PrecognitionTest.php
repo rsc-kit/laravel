@@ -1,6 +1,10 @@
 <?php
 
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Attributes\Controllers\Middleware;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Testing\TestResponse;
 use RscKit\CallableRegistry;
@@ -107,6 +111,41 @@ it('lists the functions that can be checked', function () {
     ]))->toBe(['Newsletter.closure', 'Newsletter.subscribe']);
 });
 
+it('tells the guards a check is a check, so a limiter can let it through', function () {
+    RateLimiter::for('signups', fn (Request $request) => $request->isPrecognitive()
+        ? Limit::none()
+        : Limit::perMinute(2)->by($request->ip()));
+    app(CallableRegistry::class)->register('Newsletter.limited', [PrecognitiveLimited::class, 'store']);
+
+    // Four fields left, each checked: none of them spends the limit.
+    foreach (['email', 'name', 'email', 'name'] as $field) {
+        checkHost(['function' => 'Newsletter.limited', 'args' => [['email' => 'a@b.co']], 'validate' => [$field]])
+            ->assertStatus($field === 'email' ? 200 : 422);
+    }
+
+    checkHost(['function' => 'Newsletter.limited', 'args' => [['email' => 'a@b.co']]])->assertStatus(422);
+    checkHost(['function' => 'Newsletter.limited', 'args' => [['email' => 'a@b.co', 'name' => 'Ada']]])->assertOk();
+    checkHost(['function' => 'Newsletter.limited', 'args' => [['email' => 'a@b.co', 'name' => 'Ada']]])->assertTooManyRequests();
+});
+
+it('shows the guards the fields a check names, and unmarks the request after', function () {
+    $seen = [];
+    app('router')->aliasMiddleware('watches', function (Request $request, Closure $next) use (&$seen) {
+        $seen[] = [$request->isPrecognitive(), $request->header('Precognition-Validate-Only')];
+
+        return $next($request);
+    });
+    app(CallableRegistry::class)->register('Newsletter.watched', [PrecognitiveWatched::class, 'store']);
+
+    checkHost(['function' => 'Newsletter.watched', 'args' => [['email' => 'a@b.co', 'name' => 'Ada']], 'validate' => ['email']])->assertOk();
+    checkHost(['function' => 'Newsletter.watched', 'args' => [['email' => 'a@b.co', 'name' => 'Ada']], 'validate' => []])->assertOk();
+    checkHost(['function' => 'Newsletter.watched', 'args' => [['email' => 'a@b.co', 'name' => 'Ada']]])->assertOk();
+
+    expect($seen)->toBe([[true, 'email'], [true, null], [false, null]])
+        ->and(request()->isPrecognitive())->toBeFalse()
+        ->and(request()->headers->has('Precognition'))->toBeFalse();
+});
+
 class PrecognitiveSubscribeRequest extends FormRequest
 {
     public static bool $sawPrecognitive = false;
@@ -137,5 +176,23 @@ class PrecognitiveSubscribe
         self::$ran++;
 
         return ['subscribed' => $request->input('email')];
+    }
+}
+
+class PrecognitiveLimited
+{
+    #[Middleware('throttle:signups')]
+    public function store(PrecognitiveSubscribeRequest $request): bool
+    {
+        return true;
+    }
+}
+
+class PrecognitiveWatched
+{
+    #[Middleware('watches')]
+    public function store(PrecognitiveSubscribeRequest $request): bool
+    {
+        return true;
     }
 }
