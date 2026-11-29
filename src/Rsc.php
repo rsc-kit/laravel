@@ -2,6 +2,10 @@
 
 namespace RscKit;
 
+use Illuminate\JsonSchema\JsonSchema;
+use Illuminate\JsonSchema\Types\Type;
+use Illuminate\Support\Arr;
+
 /**
  * The entry point an action reaches for.
  *
@@ -22,6 +26,32 @@ namespace RscKit;
  */
 class Rsc
 {
+    /**
+     * A schema's rules, with more of your own for what JSON Schema cannot say.
+     *
+     *     public function rules(): array
+     *     {
+     *         return Rsc::rules($this->schema(), ['email' => ['unique:users']]);
+     *     }
+     *
+     * Added to the field's rules: writing a key after spreading
+     * JsonSchema::rules() would replace them. The browser checks the schema;
+     * the extras are the server's alone.
+     *
+     * @param  array<string, mixed>  $extras
+     * @return array<string, array<int, mixed>>
+     */
+    public static function rules(Type|array $schema, array $extras = []): array
+    {
+        $rules = JsonSchema::rules($schema);
+
+        foreach ($extras as $field => $more) {
+            $rules[$field] = [...$rules[$field] ?? [], ...(is_string($more) ? explode('|', $more) : Arr::wrap($more))];
+        }
+
+        return $rules;
+    }
+
     public static function revalidate(string ...$targets): void
     {
         app(Revalidation::class)->mark(...$targets);

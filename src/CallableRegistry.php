@@ -344,6 +344,17 @@ class CallableRegistry
      */
     public static function validatesEarly(array|string|Closure $callable): bool
     {
+        return self::formRequestOf($callable) !== null;
+    }
+
+    /**
+     * The form request a callable takes first, or null when it takes none.
+     *
+     * @param  array{class-string, string}|class-string|Closure  $callable
+     * @return class-string<FormRequest>|null
+     */
+    public static function formRequestOf(array|string|Closure $callable): ?string
+    {
         try {
             $reflection = match (true) {
                 $callable instanceof Closure => new ReflectionFunction($callable),
@@ -351,14 +362,16 @@ class CallableRegistry
                 default => new ReflectionMethod($callable[0], $callable[1]),
             };
         } catch (\ReflectionException) {
-            return false;
+            return null;
         }
 
         $type = (Injected::leaves($reflection)[0] ?? null)?->getType();
 
         return $type instanceof ReflectionNamedType
             && ! $type->isBuiltin()
-            && is_subclass_of($type->getName(), FormRequest::class);
+            && is_subclass_of($type->getName(), FormRequest::class)
+            ? $type->getName()
+            : null;
     }
 
     /**

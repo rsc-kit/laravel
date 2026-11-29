@@ -7,10 +7,12 @@ use RscKit\Build\BuildCalls;
 use RscKit\CallableRegistry;
 use RscKit\RouteMiddleware;
 use RscKit\Support\ActionManifest;
+use RscKit\Support\FormSchemas;
 use RscKit\Support\HostSources;
 use RscKit\Support\HostTypes;
 use RscKit\Support\RscPaths;
 use RscKit\Versions;
+use RuntimeException;
 use Symfony\Component\Console\Input\StreamableInputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
@@ -70,6 +72,14 @@ class RscHostManifestCommand extends Command
 
         sort($functions);
 
+        try {
+            $schemas = FormSchemas::describe($callables);
+        } catch (RuntimeException $e) {
+            file_put_contents('php://stderr', $e->getMessage()."\n");
+
+            return self::FAILURE;
+        }
+
         // What each one takes and returns, so the app's rpc() and the action
         // stubs are typed from the PHP signatures.
         ['types' => $types, 'defs' => $defs] = HostTypes::describe($callables);
@@ -85,6 +95,9 @@ class RscHostManifestCommand extends Command
                 // What can be checked without running: a form request's
                 // rules, filtered to the fields a form names, before submit.
                 'validates' => CallableRegistry::validating($callables),
+                // A form request's schema() and Laravel's messages for it, so
+                // the browser checks a form with the rules a submit would.
+                'schemas' => (object) $schemas,
                 // Where each is written, for the editor: the build maps
                 // rpc('Orders.recent') to its line.
                 'sources' => (object) HostSources::describe($callables),

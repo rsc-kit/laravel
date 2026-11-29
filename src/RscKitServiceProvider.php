@@ -51,7 +51,7 @@ class RscKitServiceProvider extends ServiceProvider
      * ^0.24 through 0.44, and rsc:install warned every new app that its
      * renderer was out of step.
      */
-    public const ENGINE_CONSTRAINT = '^0.47';
+    public const ENGINE_CONSTRAINT = '^0.48';
 
     /**
      * What the renderer is allowed to be handed.
