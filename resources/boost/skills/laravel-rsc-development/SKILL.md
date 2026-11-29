@@ -114,12 +114,18 @@ resources/js/app/            the route tree
 ├── not-found.tsx            the app's 404 page
 └── loading.tsx              rarely; see below
 resources/js/server-actions/  one module per action class, written by the build; never edit
-app/Rsc/                     classes rpc() calls, Class.method
-app/Rsc/Actions/             server actions
+app/Rsc/                     classes rpc() calls, Class.method (config('rsc.dir'))
+app/Rsc/Actions/             server actions (Actions under rsc.dir)
 rsc-host.json                written by PHP: actions and function names
 .rsc-kit/rsc-env.d.ts        declares rpc(), typed by those names
 bootstrap/rsc/vite/          the build's generated code and route table
 ```
+
+`config('rsc.dir')` moves the folder (0.33): `'dir' => app_path('Http/Rsc')`
+keeps the callables beside the controllers. Discovery, `rsc:cache` and
+`make:rsc-action` follow it, and the namespace comes from where it sits in
+`app/` (`App\Http\Rsc`). A callable keeps its name - the class's short name -
+so no page changes. `rsc.actions_dir` defaults to `Actions` under it.
 
 A route group adds nothing to the url, so two groups can hold the same page:
 `(home)/page.tsx` and `(preview)/(home)/page.tsx` are both `/`, and the build
@@ -777,10 +783,17 @@ export function NewOrder() {
 - `optimistic={(data) => addOptimistic(data)}` pairs with React's
   `useOptimistic`; a failure takes it back.
 - `resetOnSuccess` is on by default.
-- A field is checked with Laravel when it is left having changed (0.40+):
-  Precognition, with nothing to add. An action whose first parameter is a
+- On `<Form action={register} precognitive>` (core 0.47), a field is checked
+  with Laravel when it is left having changed: Precognition. Without the prop
+  the server hears from the form only on submit and `validate()`; a `schema`
+  still checks on blur, in the browser. An action whose first parameter is a
   `FormRequest` runs its `authorize()` and `rules()` for that field only, the
-  method is never called, and the message lands on `error()`. Keep validation
+  method is never called, and the message lands on `error()`. A check passes
+  the action's guards as a submit does, so a `throttle` counts it; the request
+  is precognitive while they run (0.33), so let checks through in the limiter:
+  `RateLimiter::for('register', fn (Request $request) => $request->isPrecognitive() ? Limit::none() : Limit::perMinute(5)->by($request->ip()));`
+  Do not drop the guard for checks - an unthrottled check is a way to probe
+  `unique:users,email`. Keep validation
   in the form request - rules written inside the method can only be checked by
   running it, so that action is never asked. A rule that must skip a check
   (a slow lookup) can read `$this->isPrecognitive()`. For a wizard's step or
