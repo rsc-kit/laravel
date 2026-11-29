@@ -88,6 +88,23 @@ class Rsc
         throw new RscRefusalException($message, $data, $status);
     }
 
+    /**
+     * Whether this call is for a prefetch: a page the visitor has not opened
+     * yet, fetched as its link came into view or was hovered.
+     *
+     *     if (! Rsc::prefetching()) {
+     *         $request->user()->touchLastSeen();
+     *     }
+     *
+     * The session needs no such check - a prefetch's is never saved - but a
+     * write of your own, to the database or a cache, does. False outside a
+     * host call, and believed only past the secret.
+     */
+    public static function prefetching(): bool
+    {
+        return app()->bound('request') && request()->attributes->get(Http\HostCallDispatcher::PREFETCH_ATTRIBUTE) === true;
+    }
+
     /** Everything below the layouts, without re-rendering the layouts. */
     public const PAGE = 'page';
 }
