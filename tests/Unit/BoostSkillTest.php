@@ -16,6 +16,8 @@ $skill = preg_replace('/\s+/', ' ', file_get_contents(dirname(__DIR__, 2).'/reso
 
 dataset('what an agent must be told', [
     'auth sends a guest to route(\'login\'); without a login page, redirectGuestsTo says where' => ['redirectGuestsTo'],
+    'a Pennant flag for the signed-in user streams per visitor; Feature::for(null) is stored at build' => ['Feature::for(null)'],
+    'a prefetch runs a page\'s middleware with the session left as it found it, and $request->prefetch() says so' => ['leaves the visitor\'s session as it found it', '$request->prefetch()'],
     'every page route is named after its path, unless the app already used the name' => ['route(\'merchant.onboarding\')'],
     'a plain Request is the call\'s, the form its input, the visitor\'s session on it' => ['`logout(Request $request)` works as in a controller', 'Not validated; take', '`request()` is still the host call\'s'],
     'the root page is named home' => ["the root page is `route('home')`"],
