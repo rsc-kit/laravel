@@ -6,7 +6,6 @@ use Illuminate\Testing\TestResponse;
 use RscKit\CallableRegistry;
 use RscKit\Http\HostCallController;
 use RscKit\Http\HostCallDispatcher;
-use RscKit\Rsc;
 
 /**
  * A prefetch is a page the visitor has not opened.
@@ -34,7 +33,7 @@ beforeEach(function () {
     $registry->register('Shared.intended', fn () => session('url.intended'));
     $registry->register('Shared.status', fn () => session('status'));
     $registry->register('Status.flash', fn () => session()->flash('status', 'Saved.'));
-    $registry->register('Prefetching', fn (): bool => Rsc::prefetching());
+    $registry->register('Prefetching', fn (): bool => request()->prefetch());
     $registry->register('Login', function (): string {
         Cookie::queue('remember', '1');
 
@@ -92,9 +91,9 @@ it('leaves a flash for the page the visitor opens', function () {
     prefetchCall('Shared.status', prefetch: false, render: 'after')->assertJson(['result' => null]);
 });
 
-it('says so to the app, and only past the secret', function () {
+it('answers $request->prefetch(), and only past the secret', function () {
     prefetchCall('Prefetching', prefetch: true)->assertJson(['result' => true]);
     prefetchCall('Prefetching', prefetch: false)->assertJson(['result' => false]);
 
-    expect(Rsc::prefetching())->toBeFalse();
+    expect(request()->prefetch())->toBeFalse();
 });

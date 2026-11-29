@@ -84,7 +84,7 @@ class ConformanceServiceProvider extends ServiceProvider
 
             return 'ok';
         });
-        $registry->register('Conformance.prefetching', fn (): bool => Rsc::prefetching());
+        $registry->register('Conformance.prefetching', fn (): bool => request()->prefetch());
         $registry->register('Conformance.onPage', ConformanceOnPage::class);
         $registry->register('Conformance.double', fn (int $n): int => $n * 2);
         $registry->register('Conformance.invalidNested', fn () => throw ValidationException::withMessages([
