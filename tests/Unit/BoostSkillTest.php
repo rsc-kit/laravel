@@ -123,6 +123,7 @@ dataset('what an agent must be told', [
     'a <Form> asks the server on blur only when it is precognitive; without the prop only the submit and validate() do' => ['<Form action={register} precognitive>', 'the server hears from the form only on submit and `validate()`'],
     'a check passes the action\'s guards, so a throttle counts it unless the limiter lets checks through with isPrecognitive()' => ['isPrecognitive() ? Limit::none()', 'Do not drop the guard for checks'],
     'config(\'rsc.dir\') moves the folder the callables live in, and a callable keeps its name' => ["'dir' => app_path('Http/Rsc')", 'A callable keeps its name'],
+    'a FormRequest\'s schema() is checked in the browser in Laravel\'s words; Rsc::rules() adds extras without replacing the schema\'s' => ['schema()', 'Rsc::rules($this->schema()', 'a key written after the spread replaces'],
     'a public form stops bots with <Honeypot /> from @rsc-kit/core/honeypot, dropped before the action class is called, with throttle beside it' => ['<Honeypot />', '@rsc-kit/core/honeypot', 'throttle:5,1'],
     'the word rpc goes to the PHP method in an editor' => ['go to the definition of `rpc`'],
     'a build asks Laravel what rpc() returns and stores what is the same for everyone, with nothing to mark' => ['answered at build time', 'there is no attribute for it'],

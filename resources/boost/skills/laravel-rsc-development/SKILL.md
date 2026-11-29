@@ -803,6 +803,30 @@ export function NewOrder() {
   `onClick={async () => (await validate('email')) && setStep(2)}`. Keep every
   step's fields in the form (hidden, not unmounted) so the last submit sends
   them. There is no `usePrecognition` and no `laravel-precognition` package.
+- A `FormRequest` with a `schema()` (0.34, Laravel 13.43+) is checked in the
+  browser with no `schema` prop and no round trip: `<Form action={store}>`
+  checks on blur and submit, and the messages are Laravel's own - rendered at
+  `rsc:host-manifest` with the request's `messages()`, `attributes()` and
+  translations. Write the rules from it, adding what JSON Schema cannot say:
+  ```php
+  public function schema(): Type
+  {
+      return JsonSchema::object(fn ($s) => [
+          'email' => $s->string()->format('email')->max(255)->required(),
+          'plan' => $s->string()->enum(['free', 'pro'])->required(),
+      ]);
+  }
+
+  public function rules(): array
+  {
+      return Rsc::rules($this->schema(), ['email' => ['unique:users']]);
+  }
+  ```
+  Use `Rsc::rules()`, not `[...JsonSchema::rules($schema), 'email' => [...]]` -
+  a key written after the spread replaces that field's rules. The extras are
+  the server's alone. Do not also write a zod schema for the same form. A blank
+  optional field is not posted. A `FormRequest` with only `rules()` is not
+  checked in the browser.
 - Spam on a public form (contact, sign-up, newsletter) is `<Honeypot />` from
   `@rsc-kit/core/honeypot` inside the form (0.42+). A post with its hidden
   field filled is answered as a success and dropped in the renderer, so the
