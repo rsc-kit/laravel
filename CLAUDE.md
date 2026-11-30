@@ -101,6 +101,11 @@ Laravel keeps one route per method and uri and the last registered wins, and
 Registered at boot, the page lost `/` to the welcome route; this is the order
 that makes the documented rule true.
 
+With `route:cache` the pages are already in the cached table - the command
+boots a fresh application, this callback runs in it - so they are not
+registered again on each request, unless `routes.json` is newer than the
+cache. Every host call of a render paid that rebuild, a few microseconds a page.
+
 ### A Refusal Must Never Look Like Silence
 
 Two places decide whether a page renders, and both fail closed on purpose.
