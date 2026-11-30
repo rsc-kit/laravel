@@ -37,20 +37,6 @@ return [
     'renderer_timeout' => (float) env('RSC_RENDERER_TIMEOUT', 60),
 
     /*
-     * Answering host calls from the renderer.
-     *
-     * The renderer owns the request and calls back here for data, for the
-     * session, and to ask whether a route may render. The endpoint is not
-     * registered at all unless a secret is set — it runs registered functions
-     * by name with none of the application's routing in front of it, and a
-     * default of "on and unauthenticated" is the kind that ships.
-     *
-     * Keep it unreachable from outside as well as authenticated: bind the
-     * renderer to loopback, or put this endpoint on a listener only it can
-     * reach. It can serve a unix socket, which HTTP runs over unchanged and
-     * which opens no port at all.
-     */
-    /*
      * The route table the build writes, read so the renderer's pages win.
      *
      * With Laravel in front, everything it does not route falls through to the
@@ -79,6 +65,20 @@ return [
      */
     'actions_dir' => env('RSC_ACTIONS_DIR'),
 
+    /*
+     * Answering host calls from the renderer.
+     *
+     * The renderer owns the request and calls back here for data, for the
+     * session, and to ask whether a route may render. The endpoint is not
+     * registered at all unless a secret is set — it runs registered functions
+     * by name with none of the application's routing in front of it, and a
+     * default of "on and unauthenticated" is the kind that ships.
+     *
+     * Keep it unreachable from outside as well as authenticated: bind the
+     * renderer to loopback, or put this endpoint on a listener only it can
+     * reach. It can serve a unix socket, which HTTP runs over unchanged and
+     * which opens no port at all.
+     */
     'host_call_path' => env('RSC_HOST_CALL_PATH', '/__rsc/host-call'),
     'host_call_secret' => env('RSC_HOST_CALL_SECRET'),
 
