@@ -224,7 +224,15 @@ class CallableRegistry
         }
 
         if ($result instanceof JsonResponse) {
-            return $result->getData(true);
+            $data = $result->getData(true);
+
+            // A controller that answers a JSON 429 or 403 refused, and its
+            // data read as the action's result said it had worked.
+            if ($result->getStatusCode() >= 400) {
+                abort($result->getStatusCode(), is_array($data) && is_string($data['message'] ?? null) ? $data['message'] : '');
+            }
+
+            return $data;
         }
 
         throw new LogicException(sprintf(

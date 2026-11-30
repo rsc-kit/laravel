@@ -95,6 +95,13 @@ it('answers with the data of a JsonResponse', function () {
     answerFrom('Answer.json')->assertOk()->assertExactJson(['result' => ['ok' => true]]);
 });
 
+it('answers a JsonResponse that refused as a refusal, not as the result', function () {
+    // A controller's JSON 429 read as data said the action had worked.
+    app(CallableRegistry::class)->register('Answer.throttled', fn () => response()->json(['message' => 'Too many attempts.'], 429));
+
+    answerFrom('Answer.throttled')->assertStatus(429)->assertJson(['error' => 'Too many attempts.', 'refusalStatus' => 429]);
+});
+
 it('fails loudly on a response that is neither', function () {
     Exceptions::fake();
 

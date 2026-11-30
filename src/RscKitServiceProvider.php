@@ -20,6 +20,7 @@ use RscKit\Console\RscHostManifestCommand;
 use RscKit\Http\HostCallController;
 use RscKit\Http\HostCallDispatcher;
 use RscKit\Http\RendererProxy;
+use RscKit\Http\RequireHostSecret;
 use RscKit\Support\RendererRoutes;
 use RscKit\Support\RscPaths;
 
@@ -195,6 +196,7 @@ class RscKitServiceProvider extends ServiceProvider
 
         Route::post(config('rsc.host_call_path'), HostCallController::class)
             ->middleware([
+                RequireHostSecret::class,
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
                 StartSession::class,
