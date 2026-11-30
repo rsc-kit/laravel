@@ -41,7 +41,7 @@ beforeEach(function () {
     });
 });
 
-function prefetchCall(string $function, bool $prefetch, ?string $render = null, ?array $body = null): TestResponse
+function prefetchCall(string $function, bool $prefetch, ?string $render = null, ?array $body = null, ?array $page = null): TestResponse
 {
     $header = fn (string $name) => 'HTTP_'.str_replace('-', '_', strtoupper($name));
     $server = ['CONTENT_TYPE' => 'application/json', $header(HostCallDispatcher::SECRET_HEADER) => 'prefetch-secret'];
@@ -54,6 +54,10 @@ function prefetchCall(string $function, bool $prefetch, ?string $render = null, 
         $server[$header(HostCallDispatcher::RENDER_HEADER)] = $render;
     }
 
+    if ($page !== null) {
+        $server[$header(HostCallDispatcher::PAGE_HEADER)] = json_encode($page);
+    }
+
     return test()
         ->withCookie(config('session.cookie'), PREFETCH_SESSION)
         ->call('POST', '/__rsc/host-call', [], [], [], $server, json_encode($body ?? ['function' => $function, 'args' => []]));
@@ -63,6 +67,15 @@ it('keeps nothing a prefetch wrote to the session', function () {
     prefetchCall('Guard.remember', prefetch: true)->assertJson(['result' => 'refused']);
 
     prefetchCall('Shared.intended', prefetch: false)->assertJson(['result' => null]);
+});
+
+it('never takes an action for a prefetch, whatever it carries', function () {
+    $page = ['url' => '/settings', 'params' => []];
+
+    prefetchCall('Prefetching', prefetch: true, page: $page)->assertJson(['result' => false]);
+    prefetchCall('Guard.remember', prefetch: true, page: $page)->assertOk();
+
+    prefetchCall('Shared.intended', prefetch: false)->assertJson(['result' => '/settings/appearance']);
 });
 
 it('keeps what a visit wrote', function () {

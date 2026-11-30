@@ -125,7 +125,11 @@ class HostCallController
      */
     private static function sessionBeforePrefetch(Request $request): ?array
     {
-        if ($request->header(HostCallDispatcher::PREFETCH_HEADER) !== '1') {
+        // An action's call names the page it was posted from, and an action
+        // is something the visitor did: what it writes is kept, whatever
+        // else the call says. The renderer never sends both; this holds if
+        // one ever does.
+        if ($request->header(HostCallDispatcher::PREFETCH_HEADER) !== '1' || $request->hasHeader(HostCallDispatcher::PAGE_HEADER)) {
             return null;
         }
 
