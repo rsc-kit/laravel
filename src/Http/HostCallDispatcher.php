@@ -127,6 +127,23 @@ class HostCallDispatcher
             return $this->dispatchBatch($body['calls']);
         }
 
+        return $this->one($body);
+    }
+
+    /**
+     * One call, and never a batch: a call inside a batch that carried "calls"
+     * of its own was run as one, so the ceiling on a batch held per level and
+     * a single body could list fifty batches of fifty.
+     *
+     * @param  array<string, mixed>|null  $body
+     * @return array{status: int, reply: array<string, mixed>}
+     */
+    private function one(?array $body): array
+    {
+        if (isset($body['calls'])) {
+            return $this->fail(400, 'A call in a batch cannot be a batch.');
+        }
+
         $name = $body['function'] ?? null;
 
         if (! is_string($name) || $name === '') {
@@ -135,7 +152,7 @@ class HostCallDispatcher
 
         $args = $body['args'] ?? [];
 
-        if (! is_array($args)) {
+        if (! is_array($args) || ! array_is_list($args)) {
             return $this->fail(400, 'A host call\'s "args" must be an array.');
         }
 
@@ -283,10 +300,6 @@ class HostCallDispatcher
     }
 
     /**
-     * @param  mixed  $calls  what the body carried under "calls"
-     * @return array{status: int, reply: array<string, mixed>}
-     */
-    /**
      * A redirect to this request's own origin, as a path.
      *
      * redirect('/login') builds an absolute url from the request it is
@@ -315,6 +328,10 @@ class HostCallDispatcher
             .(isset($parts['fragment']) ? '#'.$parts['fragment'] : '');
     }
 
+    /**
+     * @param  mixed  $calls  what the body carried under "calls"
+     * @return array{status: int, reply: array<string, mixed>}
+     */
     private function dispatchBatch(mixed $calls): array
     {
         if ($refusal = $this->malformedBatch($calls)) {
@@ -326,7 +343,7 @@ class HostCallDispatcher
         // In order, and every one of them: a refusal in the third call is
         // that call's answer, not a reason to leave the fourth unanswered.
         foreach ($calls as $call) {
-            ['status' => $status, 'reply' => $reply] = $this->dispatch(is_array($call) ? $call : null);
+            ['status' => $status, 'reply' => $reply] = $this->one(is_array($call) ? $call : null);
 
             $replies[] = ['status' => $status] + $reply;
         }
@@ -386,7 +403,7 @@ class HostCallDispatcher
     public function batch(array $calls): \Generator
     {
         foreach ($calls as $index => $call) {
-            ['status' => $status, 'reply' => $reply] = $this->dispatch(is_array($call) ? $call : null);
+            ['status' => $status, 'reply' => $reply] = $this->one(is_array($call) ? $call : null);
             ['status' => $status, 'json' => $json] = $this->encode($status, $reply);
 
             // The reply is encoded on its own and the line built around it,

@@ -355,6 +355,31 @@ it('hands the renderer the visitor Laravel resolved, not the one they claimed', 
     expect(implode("\n", $headers))->not->toContain('6.6.6.6');
 });
 
+it('names the port the visitor typed, which the renderer builds the page url from', function () {
+    $headers = (new ReflectionMethod(RendererProxy::class, 'forwardedHeaders'))
+        ->invoke(new RendererProxy, Request::create('http://app.test:8000/a-page'));
+
+    expect($headers)->toContain('X-Forwarded-Host: app.test:8000');
+});
+
+it('answers an upload with the renderer\'s answer, not the 100 that came before it', function () {
+    // curl asks permission for a body over a megabyte, and the server's
+    // "100 Continue" is a header block of its own. Its blank line was taken
+    // for the end of the answer's headers, and the browser was sent a 100.
+    file_put_contents(config('rsc.hot_file'), fakeRenderer());
+
+    $response = $this->call('POST', '/a-page', [], [], [], ['CONTENT_TYPE' => 'application/octet-stream'], str_repeat('a', 2 * 1024 * 1024));
+
+    $response->assertOk();
+});
+
+it('does not pass on an Expect the visitor sent', function () {
+    $headers = (new ReflectionMethod(RendererProxy::class, 'forwardedHeaders'))
+        ->invoke(new RendererProxy, Request::create('http://app.test/a-page', 'POST', server: ['HTTP_EXPECT' => '100-continue']));
+
+    expect(implode("\n", array_map('strtolower', $headers)))->not->toContain('expect:');
+});
+
 /**
  * A directory of the test's own for file sessions. Never the temp directory
  * itself: Laravel's session lottery sweeps session.files recursively on a

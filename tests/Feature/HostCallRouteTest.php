@@ -7,6 +7,7 @@ use Illuminate\Testing\TestResponse;
 use RscKit\CallableRegistry;
 use RscKit\Http\HostCallController;
 use RscKit\Http\HostCallDispatcher;
+use RscKit\Http\RequireHostSecret;
 
 /**
  * The endpoint as a renderer actually reaches it.
@@ -64,6 +65,17 @@ it('refuses a call with no secret', function () {
 
     callHost(['function' => 'Orders.recent', 'args' => []], secret: null)
         ->assertStatus(403);
+});
+
+it('refuses a stranger before a session is started for them', function () {
+    // The controller refused too, but behind the session middleware: every
+    // post from anyone stored a session and was handed its cookie with the 403.
+    Route::post('/__rsc/guarded', HostCallController::class)->middleware([RequireHostSecret::class, 'web']);
+
+    $response = test()->call('POST', '/__rsc/guarded', [], [], [], ['CONTENT_TYPE' => 'application/json'], '{}');
+
+    $response->assertStatus(403);
+    expect($response->headers->getCookies())->toBe([]);
 });
 
 it('refuses a call with the wrong secret', function () {

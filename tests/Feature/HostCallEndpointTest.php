@@ -474,6 +474,32 @@ describe('a batch', function () {
         expect($dispatcher->dispatch(['calls' => ['x']])['reply']['replies'][0]['status'])->toBe(400);
     });
 
+    it('never runs a batch carried inside a batch', function () {
+        // Run as one, the ceiling held per level: a single body could list
+        // fifty batches of fifty, and each was answered buffered.
+        $ran = 0;
+        $dispatcher = dispatcherWith(['Orders.recent' => function () use (&$ran) {
+            $ran++;
+
+            return [];
+        }]);
+        $inner = ['calls' => [['function' => 'Orders.recent', 'args' => []]]];
+
+        $answer = $dispatcher->dispatch(['calls' => [$inner, ['function' => 'Orders.recent', 'args' => []]]]);
+
+        expect($answer['reply']['replies'][0]['status'])->toBe(400)
+            ->and($answer['reply']['replies'][1]['status'])->toBe(200)
+            ->and(iterator_to_array($dispatcher->batch([$inner]))[0])->toContain('"status":400')
+            ->and($ran)->toBe(1);
+    });
+
+    it('takes arguments as a list, as the protocol says', function () {
+        $answer = dispatcherWith(['Orders.recent' => fn (...$args) => $args])
+            ->dispatch(['function' => 'Orders.recent', 'args' => ['x' => 1, 'y' => 2]]);
+
+        expect($answer['status'])->toBe(400);
+    });
+
     it('refuses more calls than the engine ever sends in one', function () {
         // Without a ceiling one request holds a worker for as many calls as
         // it cares to list. The engine's own limit is 50.

@@ -37,7 +37,7 @@ class RendererProxy
     private const HOP_BY_HOP = [
         'connection', 'keep-alive', 'transfer-encoding', 'upgrade',
         'proxy-authenticate', 'proxy-authorization', 'te', 'trailer',
-        'content-length', 'host',
+        'content-length', 'host', 'expect',
     ];
 
     /**
@@ -170,7 +170,10 @@ class RendererProxy
                 $trimmed = trim($line);
 
                 if ($trimmed === '') {
-                    $headersDone = true;
+                    // The end of an interim block - a 100 Continue for a body
+                    // over a megabyte, a 103 - is not the end of the answer's
+                    // headers. Taken for it, an upload answered 100.
+                    $headersDone = $status >= 200;
 
                     return $length;
                 }
@@ -335,7 +338,9 @@ class RendererProxy
         // proxy it trusts is in front and from the connection when not.
         $headers[] = 'X-Forwarded-For: '.$request->ip();
         $headers[] = 'X-Real-IP: '.$request->ip();
-        $headers[] = 'X-Forwarded-Host: '.$request->getHost();
+        // With its port when that is not the scheme's own: the renderer builds
+        // the page's url from this, and compares a post's Origin against it.
+        $headers[] = 'X-Forwarded-Host: '.$request->getHttpHost();
         $headers[] = 'X-Forwarded-Proto: '.$request->getScheme();
         $headers[] = 'X-Forwarded-Port: '.$request->getPort();
 
