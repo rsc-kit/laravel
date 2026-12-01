@@ -143,6 +143,18 @@ dataset('what an agent must be told', [
     'a save that stays on the page returns its message, and <Form onSuccess> shows it, typed from the method' => ['onSuccess={(message) => toast.success(message)}', 'Do not flash and `back()` for this'],
     'an action\'s model is the page\'s, bound as a route binds it' => ['`publish(Post $post)` is the `{post}`'],
     'an action\'s guards judge the page it was posted from, with the form\'s fields when it takes a Request' => ['against the page its form was posted from', "Fortify's `throttle:login`"],
+    'a visitor with JavaScript off gets what is inside a Suspense, through ?_nojs=1' => ['_nojs'],
+    'a [locale] layout lists the languages for every page beneath it, / picks one, and metadata.alternates links them' => ['[locale]/layout.tsx', 'Accept-Language', 'alternates:'],
+    'Laravel is told the locale as an argument and sets it in every function that translates' => ['App::setLocale'],
+    'draftMode() makes one visitor skip every stored copy, and $request->draft() tells Laravel' => ['draftMode()', '$request->draft()'],
+    'a shared section renders as nobody' => ['auth()->user() is null in a shared section'],
+    'the dev badge says how production will answer a page, and devOverlay turns it off' => ['devOverlay'],
+    'RSC_TRUST_FORWARDED counts the proxies in front, from the right' => ['RSC_TRUST_FORWARDED=2'],
+    'real-visitor web vitals post to a route in routes/api.php' => ['<WebVitals endpoint=', 'routes/api.php'],
+    'an admin money or date column is written in the resource\'s locale' => ['.currency('],
+    'an admin write-only field is shown empty and left empty keeps what is stored, in a block too' => ['writeOnly', 'name.i.from'],
+    'a save that wrote and then failed throws WrittenError' => ['WrittenError'],
+    'an admin source may answer findMany and count for a big table' => ['findMany'],
 ]);
 
 it('says it', function (string $needle) use ($skill) {

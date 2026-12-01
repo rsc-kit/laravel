@@ -266,6 +266,10 @@ or redirect decided under it may already have a 200 on the wire, and it sits
 below its layout, so it does not cover a layout that waits. Keep it for a page
 that is one read and nothing else.
 
+A visitor with JavaScript off still gets what is inside a `<Suspense>`: the
+streamed page sends them to `?_nojs=1`, answered whole, and the page never sees
+`_nojs`. Do not add a `<noscript>` redirect of your own.
+
 ### What the build stores
 
 The build renders every route, and asks Laravel what `rpc()` returns
@@ -324,6 +328,37 @@ async function TeamName({ params }) {
   return (await rpc<Team>('Teams.find', team)).name
 }
 ```
+
+### Several languages
+
+The pages live under `app/[locale]/`, and `[locale]/layout.tsx` writes
+`<html lang>` and lists the languages in `generateStaticParams`, which covers
+every page beneath it: `[locale]/about/page.tsx` lists nothing and is stored
+as `/en/about` and `/fr/about`. `/` is an `app/route.ts`, not a page: it reads
+the locale cookie, else `Accept-Language`, and redirects. Never read
+`headers()` or `cookies()` in the `[locale]` layout to pick the language;
+every page would render per visitor. `alternates: { canonical, languages }`
+in `metadata` renders the canonical and hreflang links.
+
+Laravel is told the language as an argument, `rpc('Posts.show', locale, slug)`:
+a host call forwards no `Accept-Language`, and a stored page's calls are made
+at build as nobody. Check it against the supported list and call
+`App::setLocale($locale)` in every function that translates - a render's calls
+reach Laravel as one batch, so one that does not set it gets the previous
+call's:
+
+```php
+public function show(string $locale, string $slug): array
+{
+    abort_unless(in_array($locale, ['en', 'fr'], true), 404);
+    App::setLocale($locale);
+
+    return Post::whereSlug($slug)->firstOrFail()->toArray();
+}
+```
+
+The renderer writes the locale cookie unencrypted:
+`$middleware->encryptCookies(except: ['locale'])` if Laravel reads it.
 
 ## Refusing
 
@@ -473,6 +508,22 @@ if (! $request->prefetch()) {
     $post->increment('views');
 }
 ```
+
+Draft mode lets an editor see unpublished content on a stored or kept page:
+`await (await draftMode()).enable()` from `@rsc-kit/core/draft`, in a
+`route.ts` or a `middleware.ts` (a cookie must still be settable; a page
+cannot). Check the visitor may see drafts first - it is a switch, not a guard.
+For that visitor only, every stored, kept and cached copy is skipped and the
+page renders fresh, private, no-store. Laravel is told by
+`$request->draft()` (rsc-kit/laravel 0.37), on a function and on the page's
+middleware alike:
+
+```php
+$query = $request->draft() ? Post::query() : Post::published();
+```
+
+Never read the `X-RSC-Draft` header yourself. In production the cookie is
+signed with `RSC_SIGNING_SECRET`; without it draft mode stays off.
 
 `auth` sends a guest to `route('login')`, as on any Laravel route, and the
 page redirects there. Every page route is named after its path - a parameter
@@ -722,8 +773,11 @@ Rsc::changed("team:{$team->id}:repos");
 - Inside an action, keep `Rsc::revalidate()` for the caller's own tab and add
   `Rsc::changed()` for everyone else's.
 - `shared: true` on a section that is the same for everyone allowed to see
-  the page: tabs refreshing because of the same change get one render. Never
-  on anything per visitor - `rpc()` calls run with the first tab's session.
+  the page: tabs refreshing because of the same change get one render. The
+  shared render runs as nobody: its `rpc()` calls carry no cookie, so
+  auth()->user() is null in a shared section, and one that reads `cookies()`
+  or `headers()` is not shared - each tab renders its own. Never on anything
+  per visitor.
 - Versions live in the cache by default: use a store every server shares
   (Redis, database), set with `RSC_VERSIONS_STORE` when it is not the
   default. The renderer asks PHP which moved every couple of seconds while
@@ -1040,6 +1094,23 @@ page.tsx                           export default panel.Dashboard
   relate to a resource with a select's worth of rows. The posted id is checked
   with that resource's `find` before the save, so the PHP side gets an id the
   visitor can see; still scope it to the tenant there.
+- `col.money('price').currency('EUR')` and a date column are written in the
+  resource's `locale` (`en` and `USD` unless said); `.locale('en-GB')` on a
+  column overrides it.
+- `fields: { password: { writeOnly: true } }` is never sent to the edit form:
+  an edit shows it empty, and leaving it empty keeps what is stored, because
+  `update` is not given the field. Write `update` to change only what it is
+  given; never hash an absent value. Inside a block the same holds: each block
+  posts back `name.i.from`, where it stood in the record, and a block saved
+  with it empty keeps what that block had.
+- A save that wrote and then failed (committed, then reading the row back
+  threw) throws `new WrittenError(message)` from `@rsc-kit/press`: the files it
+  uploaded are kept, where any other throw takes them back.
+- For a big table the source may add `findMany(ids, context)`, asked for the
+  rows a page's `col.relation()` names instead of `list` with every row, and
+  `count(context)` for the dashboard's card. `findMany` must scope as `list`
+  does - only rows this visitor, in this tenant, could list - leaving out a key
+  that is not theirs.
 - An enum's options read humanized (`in_stock` is "In stock") and save as they
   are; `options: [{ value: 'active', label: 'Live' }]` labels them yourself.
 - Rows can be ticked for the panel's own Delete and the resource's
@@ -1209,6 +1280,13 @@ A server action that fails in development opens Vite's error overlay with
 Laravel's exception - its class, message and the first frame in `app/` -
 when `APP_DEBUG=true`. Read it there, not as "Server action failed with 500".
 Production answers a bare 500.
+
+Every dev page has a badge in its corner saying how production will answer it
+- stored whole, kept, asks the backend, private - and, clicked, what this render
+read: "calls rpc("Shared.user")", "reads cookies() in Header". Read it (or
+`X-RSC-Kit` on a built server) before adding `connection()`, moving a read
+under `<Suspense>` or exporting `revalidate`. `rscKit({ devOverlay: false })`
+turns it off.
 
 Laravel's skeleton ships an empty `public/favicon.ico` and a
 `public/robots.txt`. A file in `public/` is served before the app, so it hides
@@ -1396,6 +1474,16 @@ npm ci && npm run build
   is required; without one the endpoint is not registered.
 - Add the renderer to `trustProxies`, so `url()` and redirects use the public
   origin.
+- Behind a load balancer or Cloudflare, set `RSC_TRUST_FORWARDED=1` on the
+  renderer, or every visitor's `$request->ip()` is the balancer's and the
+  forwarded host and scheme are ignored. Behind two in a row (Cloudflare in
+  front of a balancer), `RSC_TRUST_FORWARDED=2`. The hops are counted from the
+  right, never the leftmost, which the visitor wrote.
+- Real-visitor web vitals: `<WebVitals endpoint="/api/vitals" />` from
+  `@rsc-kit/core/web-vitals` in the root layout, with `web-vitals` installed.
+  The endpoint is a route in `routes/api.php` - `routes/web.php` answers the
+  beacon 419. Store each metric by `id`, keep its last value, and read the
+  75th percentile per path.
 - With `refreshOn`: set `RSC_SIGNING_SECRET` on every renderer instance, and
   keep versions where every server reads them - a shared cache store, or
   `RSC_VERSIONS=database`.
