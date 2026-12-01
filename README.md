@@ -303,7 +303,7 @@ has the whole recipe.
 | `rsc:prune-versions` | deletes `refreshOn` versions nobody changed in `rsc.versions_keep_days` (database mode); schedule it daily |
 | `rsc:host-manifest` | writes `rsc-host.json` — `actions`, `functions`, and their `types` and `defs` from the PHP signatures. `vite.config.ts` runs it as dev and every build start (`rscKit({ hostManifest })`) |
 | `make:rsc-action` | a server action under `app/Rsc/Actions`, or with `--rpc` a class for `rpc()` under `app/Rsc`; `--method`, `--auth`, `--can`, `--middleware`, `--revalidate`, and `--form` for a public form with its `FormRequest` and `resources/js/forms` file. Writes the manifest too |
-| `rsc:cache` / `rsc:clear` | cache the discovered callables for production; run by `optimize` and `optimize:clear` |
+| `rsc:cache` / `rsc:clear` | cache the discovered callables for production; run by `optimize` and `optimize:clear`, and `about` says whether it has been |
 
 ## Requirements
 

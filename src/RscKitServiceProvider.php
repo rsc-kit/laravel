@@ -4,6 +4,7 @@ namespace RscKit;
 
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Foundation\Console\AboutCommand;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\RouteCollection;
@@ -168,6 +169,18 @@ class RscKitServiceProvider extends ServiceProvider
             // `optimize` gets the cached map without a step of its own, and
             // `optimize:clear` takes it away again.
             $this->optimizes(optimize: 'rsc:cache', clear: 'rsc:clear', key: 'rsc');
+
+            // Beside Config, Events, Routes and Views in `php artisan about`'s
+            // cache section, the way Laravel says its own are cached. Without
+            // the map, every host call walks, parses and reflects all of
+            // app/Rsc - half a millisecond for twenty classes, per call, and
+            // a page makes several - and nothing else says so.
+            AboutCommand::add('Cache', fn () => [
+                'RSC Callables' => AboutCommand::format(
+                    is_file(self::callablesCachePath()),
+                    console: fn ($cached) => $cached ? '<fg=green;options=bold>CACHED</>' : '<fg=yellow;options=bold>NOT CACHED</>',
+                ),
+            ]);
         }
     }
 
@@ -235,7 +248,7 @@ class RscKitServiceProvider extends ServiceProvider
     {
         $path = (string) config('rsc.routes_manifest');
 
-        if ($path === '' || ! is_file($path)) {
+        if ($path === '' || ! is_file($path) || $this->routeCacheHoldsPages($path)) {
             return;
         }
 
@@ -329,6 +342,30 @@ class RscKitServiceProvider extends ServiceProvider
         }
 
         $routes->refreshNameLookups();
+    }
+
+    /**
+     * Whether `route:cache` already wrote these pages into the cached table.
+     *
+     * It boots a fresh application to list the routes, and this callback runs
+     * in it, so the pages are compiled with everything else. Registered again
+     * on every request - each host call of a render included - they were the
+     * same routes rebuilt, a few microseconds a page, for nothing.
+     *
+     * Unless the cache is not newer than the build's table: a page added
+     * since the cache was written is not in it, and is registered as it always
+     * was. Strictly newer, since a modification time is in whole seconds and
+     * a build and a cache written in the same one could be in either order.
+     */
+    private function routeCacheHoldsPages(string $manifest): bool
+    {
+        if (! $this->app->routesAreCached()) {
+            return false;
+        }
+
+        $cache = $this->app->getCachedRoutesPath();
+
+        return filemtime($cache) > filemtime($manifest);
     }
 
     /**
