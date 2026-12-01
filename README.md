@@ -167,6 +167,13 @@ visitor followed, `throttle` counts each visitor once per page load, and
 `can:update,post` is handed the `{post}` the route bound — through
 `Route::bind` or `Route::model`, since a page has no controller signature to
 bind implicitly from. Every host call makes `$request->ip()` the visitor's.
+`$request->prefetch()` is true for a page the visitor has not opened yet,
+and `$request->draft()` for an editor in draft mode, so a function may answer
+with what is not published:
+
+```php
+Post::query()->when(! $request->draft(), fn ($q) => $q->whereNotNull('published_at'))->get();
+```
 
 A server action, with its guards:
 

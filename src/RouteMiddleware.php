@@ -13,6 +13,7 @@ use Illuminate\Pipeline\Pipeline;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Facade;
+use RscKit\Http\HostCallDispatcher;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
@@ -196,6 +197,7 @@ class RouteMiddleware
         }
 
         $request->setUserResolver($call->getUserResolver());
+        $request->attributes->set(HostCallDispatcher::DRAFT_ATTRIBUTE, $call->attributes->get(HostCallDispatcher::DRAFT_ATTRIBUTE) === true);
 
         $route = new Route(['GET', 'HEAD'], $request->path(), $uses === null ? fn () => null : ['uses' => $uses]);
         $route->setRouter($router)->setContainer($this->container);
