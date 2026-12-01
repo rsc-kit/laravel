@@ -52,6 +52,12 @@ class HostCallDispatcher
     /** A call made for a prefetch: a page the visitor has not opened yet. */
     public const PREFETCH_HEADER = 'X-Rsc-Prefetch';
 
+    /** A call made for a visitor in draft mode: the renderer checked their signed cookie. */
+    public const DRAFT_HEADER = 'X-Rsc-Draft';
+
+    /** Where draft mode is kept on the call's request, for $request->draft(). */
+    public const DRAFT_ATTRIBUTE = 'rsc.draft';
+
     /** Where the page an action was posted from is kept on the call's request. */
     public const PAGE_ATTRIBUTE = 'rsc.page';
 

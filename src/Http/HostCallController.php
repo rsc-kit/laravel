@@ -32,6 +32,7 @@ class HostCallController
         self::believeClientIp($request);
         self::believeClientUserAgent($request);
         self::notePage($request);
+        self::noteDraft($request);
         self::keepFlashForRender($request);
 
         // Decoded here rather than through $request->json(), which throws on
@@ -267,6 +268,19 @@ class HostCallController
         }
 
         $session->put(self::KEPT_FLASH, ['render' => $render, 'flash' => $flash]);
+    }
+
+    /**
+     * Whether the visitor is in draft mode, for `$request->draft()`.
+     *
+     * The renderer checked their signed cookie before saying so, and it is
+     * believed here past the secret. An attribute, not the header, so a
+     * visitor who sends X-Rsc-Draft to one of the app's own routes is not
+     * shown what is unpublished.
+     */
+    public static function noteDraft(Request $request): void
+    {
+        $request->attributes->set(HostCallDispatcher::DRAFT_ATTRIBUTE, $request->header(HostCallDispatcher::DRAFT_HEADER) === '1');
     }
 
     public static function notePage(Request $request): void

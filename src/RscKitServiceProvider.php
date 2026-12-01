@@ -4,6 +4,7 @@ namespace RscKit;
 
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Session\Middleware\StartSession;
@@ -128,6 +129,14 @@ class RscKitServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Laravel's $request->prefetch() beside it: whether this call was
+        // made for an editor in draft mode, who may be shown what is not
+        // published. False on every request that is not a host call.
+        Request::macro('draft', function (): bool {
+            /** @var Request $this */
+            return $this->attributes->get(HostCallDispatcher::DRAFT_ATTRIBUTE) === true;
+        });
+
         $this->registerHostCallEndpoint();
         $this->registerRendererFallback();
 
