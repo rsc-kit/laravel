@@ -1217,6 +1217,11 @@ resource, a block or a public form. `storage` is
 record saves. Press ships none: write to the bucket your Laravel disk reads,
 since `rpc()` carries JSON and Laravel gets the url, not the file. Uploads are
 stored only after the rest of the form passes.
+An image field refuses SVG unless `accept` names it (`'image/svg+xml'` or
+`'.svg'`): a wildcard like `'image/*'` takes only what the bytes prove - PNG,
+JPEG, GIF, WebP, AVIF, PDF. One with nothing provable under it (`'text/*'`,
+`'video/*'`) throws when the field is defined; name the types instead
+(`'text/csv,.csv'`).
 
 ## Environment
 
