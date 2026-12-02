@@ -58,6 +58,7 @@ dataset('what an agent must be told', [
     'createTestApp refuses to run while a DOM is registered globally' => ['`createTestApp` refuses to run'],
     'a built renderer started with no NODE_ENV sets the one it was built with' => ['started with no `NODE_ENV` sets the one it was built with'],
     'a link nothing answers loads the document online and stays offline, with rsc-navigate-error' => ['loads the url as a document', 'rsc-navigate-error'],
+    'a refreshOn name lasts a day, and a page that ends in notFound() hands out no names: look the record up before naming it' => ['hands out no names', 'Look the record up before naming it'],
     'an admin resource\'s form is any Standard Schema; one without Standard JSON Schema lists its fields' => ['any Standard Schema'],
     'an admin number field arrives as a number: z.number(), not z.coerce.number()' => ['not z.coerce.number()'],
     'an admin data source is five functions told the context { tenant }, and find answering null is a 404' => ['{ tenant }'],

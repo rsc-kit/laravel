@@ -740,6 +740,12 @@ Rsc::changed("team:{$team->id}:repos");
   tabs, and each sees their own view. A tab can only listen for names its
   page rendered with. Use ids in names - never emails or anything secret. A page can `export const refreshOn` too; a change
   refreshes the page.
+- A signed name lasts a day: an open tab then renders its regions again as its
+  visitor and gets fresh names, so someone removed from a team stops hearing.
+  A page or section that ends in `notFound()` hands out no names - but only
+  its own `notFound()`. Look the record up before naming it, in `refreshOn` or
+  the page itself, never only in a child component:
+  `build:${params.build}` for a build another team owns is a name to watch it by.
 - A page's own `refreshOn` is typed from its url schema, so `params` arrive
   parsed - no casts:
 
