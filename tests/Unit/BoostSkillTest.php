@@ -57,6 +57,7 @@ dataset('what an agent must be told', [
     'a client component is tested with the DOM registered by the first import' => ["import './dom'"],
     'createTestApp refuses to run while a DOM is registered globally' => ['`createTestApp` refuses to run'],
     'a built renderer started with no NODE_ENV sets the one it was built with' => ['started with no `NODE_ENV` sets the one it was built with'],
+    'a link nothing answers loads the document online and stays offline, with rsc-navigate-error' => ['loads the url as a document', 'rsc-navigate-error'],
     'an admin resource\'s form is any Standard Schema; one without Standard JSON Schema lists its fields' => ['any Standard Schema'],
     'an admin number field arrives as a number: z.number(), not z.coerce.number()' => ['not z.coerce.number()'],
     'an admin data source is five functions told the context { tenant }, and find answering null is a 404' => ['{ tenant }'],

@@ -1281,6 +1281,12 @@ Laravel's exception - its class, message and the first frame in `app/` -
 when `APP_DEBUG=true`. Read it there, not as "Server action failed with 500".
 Production answers a bare 500.
 
+A link whose request nothing answers - `npm run dev` stopped, a deploy
+restarting - loads the url as a document while the browser says it is online,
+so the browser's own error page shows. Offline, the page stays, `useOnline()`
+is `false` and `window` gets an `rsc-navigate-error` event. Do not add a fetch
+wrapper or a reload for it.
+
 Every dev page has a badge in its corner saying how production will answer it
 - stored whole, kept, asks the backend, private - and, clicked, what this render
 read: "calls rpc("Shared.user")", "reads cookies() in Header". Read it (or
