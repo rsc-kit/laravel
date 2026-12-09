@@ -29,6 +29,16 @@ class RscCacheCommand extends Command
     public function handle(): int
     {
         $discovered = CallableRegistry::discover(RscPaths::root());
+
+        // The same refusal as rsc:host-manifest's: a map with an undeclared
+        // action in it would answer it as unknown on every call.
+        $actions = array_filter($discovered, fn (array|string $callable) => CallableRegistry::isActionClass(is_array($callable) ? $callable[0] : $callable));
+
+        if ($problems = CallableRegistry::audit($actions)['problems']) {
+            $this->components->error(implode("\n\n", $problems));
+
+            return self::FAILURE;
+        }
         $path = RscKitServiceProvider::callablesCachePath();
 
         if (! is_dir(dirname($path))) {

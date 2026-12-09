@@ -134,6 +134,27 @@ not a reason to leave the fourth out. Headers leave before the first call runs,
 so a cookie queued by a batched read has nothing to ride on; reads do not set
 cookies, and an action is never batched.
 
+### Every Action Says Who May Call It
+
+A server action is a public endpoint whatever page shows its button, so each
+one under the actions directory is guarded - a `#[Middleware]` or `#[Authorize]`
+that still applies after `#[WithoutMiddleware]` - or says `#[PublicAction]`.
+`CallableRegistry::audit()` fails `rsc:host-manifest` and `rsc:cache` on one
+that says neither, says both, or takes a parameter nothing checks (no type,
+`mixed`, `array`, `object`: an array comes through a FormRequest). The
+manifest's `standings` is what the engine reads, and from 0.52 it refuses a
+manifest without them.
+
+At runtime an undeclared action is answered as a name nobody registered - the
+case is a manifest gone stale since the class lost its guard. A parent's
+`#[PublicAction]` does not reach a child: public is said where the action is
+written, and an inherited helper on a guarded class is exactly the accident
+this exists for.
+
+`probe: true` runs the guards and nothing else - not the FormRequest, not the
+method - and answers `{"probe": "passed"}` or the refusal. An rpc() function
+has no standing: the renderer calls it with the secret, never a browser.
+
 ### CSRF Is Deliberately Not on the Endpoint
 
 The endpoint carries the session middleware — the renderer forwards the

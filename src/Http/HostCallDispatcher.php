@@ -144,7 +144,7 @@ class HostCallDispatcher
      * @param  array<string, mixed>|null  $body
      * @return array{status: int, reply: array<string, mixed>}
      */
-    private function one(?array $body): array
+    private function one(?array $body, bool $batched = false): array
     {
         if (isset($body['calls'])) {
             return $this->fail(400, 'A call in a batch cannot be a batch.');
@@ -175,6 +175,24 @@ class HostCallDispatcher
             ) : sprintf('No host function named "%s".', $name));
         }
 
+        // An action that says neither who may call it nor that anyone may is
+        // a name nobody registered: rsc:host-manifest refuses to list one,
+        // so only a stale manifest sends it here.
+        if ($this->registry->isUndeclared($name)) {
+            return $this->fail(404, config('app.debug')
+                ? sprintf('No host function named "%s": it is a server action that says neither who may call it nor that anyone may. Guard it, or say #[PublicAction].', $name)
+                : sprintf('No host function named "%s".', $name));
+        }
+
+        // A probe asks whether the guards let this caller through, and is
+        // answered by them alone: no form request, no validation, no method.
+        // Alone, as a check is - the renderer never batches one.
+        $probe = ($body['probe'] ?? false) === true;
+
+        if ($probe && $batched) {
+            return $this->fail(400, 'A probe is sent alone, never in a batch.');
+        }
+
         // A check rather than a run: the fields to validate, every one when
         // the list is empty. See CallableRegistry::execute().
         $validate = $body['validate'] ?? null;
@@ -184,7 +202,9 @@ class HostCallDispatcher
         }
 
         try {
-            $result = $this->jsonReady($this->registry->execute($name, array_values($args), $validate));
+            $result = $probe
+                ? $this->registry->probe($name)
+                : $this->jsonReady($this->registry->execute($name, array_values($args), $validate));
         } catch (ValidationException $e) {
             // A refusal is an answer, not a failure. It travels in its own
             // field so the renderer never has to read a message to tell an
@@ -275,6 +295,10 @@ class HostCallDispatcher
             $revalidate = $this->revalidation->flush();
         }
 
+        if ($probe) {
+            return ['status' => 200, 'reply' => ['probe' => 'passed']];
+        }
+
         $reply = ['result' => $result];
 
         // What the callable marked stale rides back with its result, so the
@@ -349,7 +373,7 @@ class HostCallDispatcher
         // In order, and every one of them: a refusal in the third call is
         // that call's answer, not a reason to leave the fourth unanswered.
         foreach ($calls as $call) {
-            ['status' => $status, 'reply' => $reply] = $this->one(is_array($call) ? $call : null);
+            ['status' => $status, 'reply' => $reply] = $this->one(is_array($call) ? $call : null, batched: true);
 
             $replies[] = ['status' => $status] + $reply;
         }
@@ -409,7 +433,7 @@ class HostCallDispatcher
     public function batch(array $calls): \Generator
     {
         foreach ($calls as $index => $call) {
-            ['status' => $status, 'reply' => $reply] = $this->one(is_array($call) ? $call : null);
+            ['status' => $status, 'reply' => $reply] = $this->one(is_array($call) ? $call : null, batched: true);
             ['status' => $status, 'json' => $json] = $this->encode($status, $reply);
 
             // The reply is encoded on its own and the line built around it,
