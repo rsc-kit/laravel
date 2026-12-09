@@ -39,6 +39,9 @@ Follow these on every change; each is explained below.
   can announce.
 - **Authorisation lives in the callable** - `#[Middleware('auth')]`, `#[Authorize]`, a
   policy - never only in the component that shows the button.
+- **Every server action says who may call it** (rsc-kit/laravel 0.38, core
+  0.52): a guard, or `#[PublicAction]` when anyone may - a contact form, a
+  newsletter sign-up. One that says neither fails the build.
 - **Links and redirects are typed:** ``<Link href={`/orders/${id}`}>``, a
   template literal, so a renamed page fails the typecheck.
 - **Metadata is `export const metadata`**, never tags in a page's markup. A
@@ -577,8 +580,10 @@ When login lives on the main site instead (a `merchant.` subdomain signing in
 there), give the full url:
 `redirectGuestsTo(fn () => config('app.url').'/login')`.
 
-A query built from `createActionClient().input(schema)` takes that schema's
-input, so a wrong key fails `tsc`. It cannot redirect - a cache library reads
+A query built from `createActionClient().public().input(schema)` (or a
+guarded client's `.use(check)`) takes that schema's input, so a wrong key
+fails `tsc`. The standalone `query()` is gone (core 0.52): a read is
+`client.query(fn)`. It cannot redirect - a cache library reads
 it, nothing navigates - so refuse with `ServerAuthenticationError` (a 401) and
 let the cache's error handler send the visitor to sign in.
 
@@ -638,7 +643,8 @@ import * as orders from '../../server-actions/orders'
   and no flat `ordersCancel` any more.
 
 - `make:rsc-action` writes the guards the registry reads; do not hand-write
-  them from memory. It also rewrites `rsc-host.json`, and a running dev
+  them from memory. With no `--auth`, `--can` or `--middleware` it writes
+  `#[Middleware('auth')]`; `--public` writes `#[PublicAction]` instead. It also rewrites `rsc-host.json`, and a running dev
   server restarts, so the export is importable at once.
 - A class you write by hand is picked up when Vite next starts, because
   `vite.config.ts` runs `php artisan rsc:host-manifest`.
@@ -695,6 +701,45 @@ import * as orders from '../../server-actions/orders'
   action's `flash()` leaves; Laravel's flash never reaches it.
 - A change that did not come from the tab - a webhook, a job, another user -
   is `Rsc::changed()`, below.
+
+### Every action says who may call it
+
+An action is a public endpoint whatever page shows its button: anyone can post
+to it without the page. From rsc-kit/laravel 0.38 and core 0.52 each one is
+**guarded** - a `#[Middleware]` or `#[Authorize]` on the class or the method,
+still applying after any `#[WithoutMiddleware]` - or **public**, saying so:
+
+```php
+use RscKit\PublicAction;
+
+class Newsletter
+{
+    #[PublicAction]
+    public function join(JoinNewsletter $request): string
+    {
+        // ...
+    }
+}
+```
+
+- `php artisan rsc:host-manifest` (which Vite runs) and `rsc:cache` fail on an
+  action that says neither, or both, and name it. At runtime one answers 404,
+  as a name nobody registered. There is no opt-out: a method that was never
+  meant to be called from the browser goes on a class outside
+  `app/Rsc/Actions`.
+- `#[PublicAction]` is said where the action is written: a parent's does not
+  reach a child class, so an inherited helper on a guarded class stays guarded.
+- An action's parameters must be checked: a FormRequest, a model, a backed
+  enum, a scalar type, a service, or a plain `Request` read by hand. No type,
+  `mixed`, `array` or `object` fails the manifest - an array comes through a
+  FormRequest's rules.
+- `rpc()` functions have no standing: the renderer calls them with the shared
+  secret, never a browser.
+- A JavaScript action in the same app follows the same rule:
+  `createActionClient().use(check)` or `.public()`. The build prints the public
+  ones on every run, and `createTestApp().anonymous()` lists what a visitor
+  with no session gets past - assert it is empty
+  (`expect((await app.anonymous()).passed).toEqual([])`).
 
 ## Refreshing on Outside Changes
 
