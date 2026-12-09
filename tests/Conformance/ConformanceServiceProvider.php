@@ -8,6 +8,7 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\ValidationException;
@@ -25,6 +26,13 @@ use RuntimeException;
  */
 class ConformanceServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        // Conformance.guardedAction and publicAction are server actions, found
+        // as an app's are: under the actions directory of this folder's Rsc.
+        $this->app['config']->set('rsc.dir', __DIR__.'/Rsc');
+    }
+
     public function boot(Router $router, CallableRegistry $registry): void
     {
         $router->aliasMiddleware('conformance-allow', fn (Request $request, Closure $next) => $next($request));
@@ -35,6 +43,12 @@ class ConformanceServiceProvider extends ServiceProvider
             ? $next($request)
             : abort(403, 'Not this page.'));
 
+        // A guard any backend can write: signed in is the header the suite sends.
+        $router->aliasMiddleware('conformance-signed-in', fn (Request $request, Closure $next) => $request->header('Authorization') === 'Bearer conformance'
+            ? $next($request)
+            : throw new AuthenticationException);
+
+        $registry->register('Conformance.ranGuarded', fn (): int => (int) Cache::get('conformance.guarded', 0));
         $registry->register('Conformance.echo', fn (mixed $value): mixed => $value);
         $registry->register('Conformance.emptyList', fn (): array => []);
         $registry->register('Conformance.time', fn (): Carbon => Carbon::parse('2026-01-02T03:04:05Z'));

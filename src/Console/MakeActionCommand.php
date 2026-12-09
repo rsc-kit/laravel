@@ -19,6 +19,11 @@ use RuntimeException;
  * the build writes a "use server" stub for - or under app/Rsc with --rpc, a
  * class a server component reaches through rpc().
  *
+ * Every server action says who may call it, so one is written guarded:
+ * #[Middleware('auth')] unless --auth, --can or --middleware says otherwise,
+ * and #[PublicAction] with --public - or --form, a public form, unless a
+ * guard is asked for too.
+ *
  * --form is a public form whole: a FormRequest whose rules() are the form's
  * fields, the action taking it, and resources/js/forms/<name>.ts handing the
  * generated action to defineBlueprint - the three files the Laravel guide shows.
@@ -38,6 +43,7 @@ class MakeActionCommand extends Command
         {--auth : Require a signed-in visitor (auth middleware)}
         {--can=* : A policy check, ability or ability,Model (#[Authorize])}
         {--middleware=* : A route middleware by name (#[Middleware])}
+        {--public : Anyone may call it (#[PublicAction]); without it, a server action is written guarded by auth}
         {--revalidate= : What the action makes stale, a section or page name}
         {--form : A public form: the action takes a FormRequest, which is written too, with the form in resources/js/forms}
         {--force : Overwrite the file if it exists}';
@@ -64,6 +70,24 @@ class MakeActionCommand extends Command
             return self::FAILURE;
         }
 
+        $guarded = $this->option('auth') || $this->option('can') !== [] || $this->option('middleware') !== [];
+
+        if ($this->option('public') && $guarded) {
+            $this->components->error('--public is an action anyone may call, and --auth, --can and --middleware guard it. Say which one you mean.');
+
+            return self::FAILURE;
+        }
+
+        if ($this->option('public') && $rpc) {
+            $this->components->error('--public is for a server action: an rpc() class is called by the renderer, never by a browser, and has no standing.');
+
+            return self::FAILURE;
+        }
+
+        // Who may call it, said in the class: a guard unless it is public.
+        $public = ! $rpc && ! $guarded && ($this->option('public') || $form);
+        $defaultGuard = ! $rpc && ! $guarded && ! $public;
+
         $request = $form ? $this->requestClass($class) : null;
 
         $directory = ($rpc ? RscPaths::root() : RscPaths::actions()).($segments ? '/'.implode('/', $segments) : '');
@@ -88,7 +112,7 @@ class MakeActionCommand extends Command
             $this->writeRequest($request);
         }
 
-        $this->files->put($path, $this->render($namespace, $class, $rpc, $request));
+        $this->files->put($path, $this->render($namespace, $class, $rpc, $request, $public, $defaultGuard));
 
         $this->components->info(sprintf('%s [%s] created.', $rpc ? 'rpc class' : 'Server action', $path));
 
@@ -141,7 +165,7 @@ class MakeActionCommand extends Command
     }
 
     /** The class source. */
-    private function render(string $namespace, string $class, bool $rpc, ?string $request = null): string
+    private function render(string $namespace, string $class, bool $rpc, ?string $request = null, bool $public = false, bool $defaultGuard = false): string
     {
         $methods = array_values(array_filter(array_map(
             fn ($m) => Str::camel((string) $m),
@@ -153,9 +177,14 @@ class MakeActionCommand extends Command
         $uses = [];
         $attributes = [];
 
-        if ($this->option('auth')) {
+        if ($this->option('auth') || $defaultGuard) {
             $uses[] = 'Illuminate\Routing\Attributes\Controllers\Middleware';
             $attributes[] = "#[Middleware('auth')]";
+        }
+
+        if ($public) {
+            $uses[] = 'RscKit\PublicAction';
+            $attributes[] = '#[PublicAction]';
         }
 
         foreach ((array) $this->option('can') as $can) {

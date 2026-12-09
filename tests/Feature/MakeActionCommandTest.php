@@ -141,7 +141,10 @@ it('writes a public form whole with --form: the request, the action taking it, a
 
     expect(File::get(app_path('Rsc/Actions/Contact.php')))
         ->toContain('use App\Http\Requests\SendContact;')
-        ->toContain('public function send(SendContact $request): void');
+        ->toContain('public function send(SendContact $request): void')
+        ->toContain('use RscKit\PublicAction;')
+        ->toContain("#[PublicAction]\nclass Contact")
+        ->not->toContain("#[Middleware('auth')]");
 
     expect(File::get(app_path('Http/Requests/SendContact.php')))
         ->toContain('namespace App\Http\Requests;')
@@ -165,4 +168,45 @@ it('refuses --form with more than one method, or for rpc', function () {
     $this->artisan('make:rsc-action', ['name' => 'Contact', '--rpc' => true, '--form' => true])->assertFailed();
 
     expect(File::exists(app_path('Rsc/Actions/Contact.php')))->toBeFalse();
+});
+
+it('writes a server action guarded by auth unless it is told who may call it', function () {
+    $this->artisan('make:rsc-action', ['name' => 'Invites', '--method' => ['send']])->assertSuccessful();
+
+    expect(File::get(app_path('Rsc/Actions/Invites.php')))
+        ->toContain('use Illuminate\Routing\Attributes\Controllers\Middleware;')
+        ->toContain("#[Middleware('auth')]\nclass Invites")
+        ->not->toContain('PublicAction');
+});
+
+it('writes #[PublicAction] with --public, and no guard', function () {
+    $this->artisan('make:rsc-action', ['name' => 'Waitlist', '--method' => ['join'], '--public' => true])->assertSuccessful();
+
+    expect(File::get(app_path('Rsc/Actions/Waitlist.php')))
+        ->toContain('use RscKit\PublicAction;')
+        ->toContain("#[PublicAction]\nclass Waitlist")
+        ->not->toContain('Middleware');
+});
+
+it('refuses --public beside a guard, and for rpc', function () {
+    $this->artisan('make:rsc-action', ['name' => 'Waitlist', '--public' => true, '--auth' => true])->assertFailed();
+    $this->artisan('make:rsc-action', ['name' => 'Waitlist', '--public' => true, '--can' => ['join']])->assertFailed();
+    $this->artisan('make:rsc-action', ['name' => 'Waitlist', '--public' => true, '--rpc' => true])->assertFailed();
+
+    expect(File::exists(app_path('Rsc/Actions/Waitlist.php')))->toBeFalse()
+        ->and(File::exists(app_path('Rsc/Waitlist.php')))->toBeFalse();
+});
+
+it('writes a guarded form when --form is given a guard', function () {
+    File::delete(app_path('Http/Requests/SendFeedback.php'));
+    File::deleteDirectory(resource_path('js/forms'));
+
+    $this->artisan('make:rsc-action', ['name' => 'Feedback', '--method' => ['send'], '--form' => true, '--auth' => true])->assertSuccessful();
+
+    expect(File::get(app_path('Rsc/Actions/Feedback.php')))
+        ->toContain("#[Middleware('auth')]")
+        ->not->toContain('PublicAction');
+
+    File::delete(app_path('Http/Requests/SendFeedback.php'));
+    File::deleteDirectory(resource_path('js/forms'));
 });

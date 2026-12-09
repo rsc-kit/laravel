@@ -19,13 +19,17 @@ use Symfony\Component\Console\Output\OutputInterface;
 /**
  * Hands the build what this backend offers the app, as rsc-host.json:
  *
- *     { "actions": { "orders": { "create": "Orders.create" } }, "functions": ["Orders.create", "Orders.recent"] }
+ *     { "actions": { "orders": { "create": "Orders.create" } }, "functions": ["Orders.create", "Orders.recent"],
+ *       "standings": { "Orders.create": "guarded" } }
  *
  * `actions` are the server actions, by module - one per class - and export:
  * the build writes each module as server-actions/orders.ts, a "use server"
  * module exporting `create`.
  * `functions` are the names rpc() may be called with, which the build turns
  * into a type, so a misspelt one fails the typecheck.
+ * `standings` are who may call each action: "guarded" by a guard on it, or
+ * "public" by #[PublicAction]. An action that says neither, or reads input
+ * nothing checks, fails this command - and with it the build.
  *
  * Discovery has to happen here: reflection through Composer's autoloader finds
  * what a class inherits from its parents and traits, and a JS reimplementation
@@ -68,6 +72,19 @@ class RscHostManifestCommand extends Command
             return self::FAILURE;
         }
 
+        // Who may call each action, and the ones that do not say. An action
+        // is a public endpoint whatever page shows its button.
+        ['standings' => $standings, 'problems' => $problems] = CallableRegistry::audit(array_intersect_key(
+            $callables,
+            array_flip(array_merge([], ...array_map('array_values', array_values($actions)))),
+        ));
+
+        if ($problems !== []) {
+            file_put_contents('php://stderr', implode("\n\n", $problems)."\n");
+
+            return self::FAILURE;
+        }
+
         $functions = array_keys($callables);
 
         sort($functions);
@@ -90,6 +107,7 @@ class RscHostManifestCommand extends Command
             [
                 'actions' => (object) array_map(fn (array $exports) => (object) $exports, $actions),
                 'functions' => $functions,
+                'standings' => (object) $standings,
                 'types' => (object) $types,
                 'defs' => (object) $defs,
                 // What can be checked without running: a form request's

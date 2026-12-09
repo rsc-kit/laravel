@@ -2,12 +2,14 @@
 
 namespace RscKit;
 
+use BackedEnum;
 use Closure;
 use Error;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Support\Responsable;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
@@ -28,11 +30,15 @@ use ReflectionFunction;
 use ReflectionFunctionAbstract;
 use ReflectionMethod;
 use ReflectionNamedType;
+use ReflectionParameter;
+use ReflectionType;
+use ReflectionUnionType;
 use RscKit\Build\WatchedAttributes;
 use RscKit\Build\WatchedSession;
 use RscKit\Http\HostCallDispatcher;
 use RscKit\Support\ActionManifest;
 use RscKit\Support\Injected;
+use RscKit\Support\RscPaths;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\InputBag;
 use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
@@ -53,6 +59,12 @@ class CallableRegistry
 
     /** The page the call running now was posted from, as a request for it - see execute(). */
     private ?Request $page = null;
+
+    /** @var array<string, bool> whether a class is a server action, by class - see isUndeclared() */
+    private array $actionClasses = [];
+
+    /** @var array<string, string|null> each action's standing, by Class::method */
+    private array $standingCache = [];
 
     public function __construct(private Container $container) {}
 
@@ -153,7 +165,7 @@ class CallableRegistry
      */
     public function execute(string $name, array $args, ?array $validate = null): mixed
     {
-        if (! isset($this->callables[$name])) {
+        if (! isset($this->callables[$name]) || $this->isUndeclared($name)) {
             throw new RuntimeException("RSC callable not found: \"{$name}\"");
         }
 
@@ -179,6 +191,234 @@ class CallableRegistry
         } finally {
             $this->page = $previous;
         }
+    }
+
+    /**
+     * Run a callable's guards as the request stands, and nothing else: no
+     * form request, no validation, no method. A guard that refuses throws as
+     * it would on a call; returning is a pass.
+     *
+     * An action with no guards - public - and an rpc() function pass: the
+     * renderer calls those with the shared secret, and nobody else can.
+     *
+     * @throws AuthenticationException
+     * @throws AuthorizationException
+     */
+    public function probe(string $name): void
+    {
+        if (! isset($this->callables[$name]) || $this->isUndeclared($name)) {
+            throw new RuntimeException("RSC callable not found: \"{$name}\"");
+        }
+
+        $callable = $this->callables[$name];
+
+        if ($callable instanceof Closure || self::standingOf($callable) !== 'guarded') {
+            return;
+        }
+
+        [$class, $method] = is_array($callable) ? $callable : [$callable, '__invoke'];
+
+        $previous = $this->page;
+        $this->page = (new RouteMiddleware($this->container))->requestFor($this->postedFrom(), self::uses($callable), []);
+
+        try {
+            $this->authorize($class, $method);
+        } finally {
+            $this->page = $previous;
+        }
+    }
+
+    /**
+     * Whether $name is a server action that says neither who may call it nor
+     * that anyone may: answered as a name nobody registered, so a manifest
+     * gone stale since the class lost its guard is not an open door. Also an
+     * action that says both, which rsc:host-manifest refuses.
+     */
+    public function isUndeclared(string $name): bool
+    {
+        $callable = $this->callables[$name] ?? null;
+
+        if ($callable === null || $callable instanceof Closure) {
+            return false;
+        }
+
+        [$class, $method] = is_array($callable) ? $callable : [$callable, '__invoke'];
+
+        // A bare container - no app around it - has no actions directory.
+        if (! ($this->actionClasses[$class] ??= $this->container->bound('config') && self::isActionClass($class))) {
+            return false;
+        }
+
+        $key = "{$class}::{$method}";
+
+        if (! array_key_exists($key, $this->standingCache)) {
+            try {
+                $this->standingCache[$key] = self::standingOf($callable);
+            } catch (LogicException) {
+                $this->standingCache[$key] = null;
+            }
+        }
+
+        return $this->standingCache[$key] === null;
+    }
+
+    /** Whether a class is written under the actions directory: a server action, not an rpc() class. */
+    public static function isActionClass(string $class): bool
+    {
+        $directory = RscPaths::actions();
+        $file = class_exists($class) ? (new ReflectionClass($class))->getFileName() : false;
+
+        if ($directory === '' || $file === false || ($root = realpath($directory)) === false) {
+            return false;
+        }
+
+        return str_starts_with((string) realpath($file), $root.DIRECTORY_SEPARATOR);
+    }
+
+    /**
+     * Who may call an action: "guarded" when a guard applies to it - its
+     * class's, a parent's or its own, less what it goes without - "public"
+     * when it says #[PublicAction], null when it says neither.
+     *
+     * @param  array{class-string, string}|class-string  $callable
+     *
+     * @throws LogicException both at once
+     */
+    public static function standingOf(array|string $callable): ?string
+    {
+        [$class, $method] = is_array($callable) ? $callable : [$callable, '__invoke'];
+
+        $attrs = self::resolveAttributes($class, $method);
+        $guarded = array_filter(
+            $attrs['middleware'],
+            fn (Closure|string $m): bool => ! is_string($m)
+                || (! in_array($m, $attrs['without'], true) && ! in_array(strtok($m, ':'), $attrs['without'], true)),
+        ) !== [];
+
+        $reflection = new ReflectionClass($class);
+        $public = $reflection->getAttributes(PublicAction::class) !== []
+            || ($reflection->hasMethod($method) && $reflection->getMethod($method)->getAttributes(PublicAction::class) !== []);
+
+        if ($guarded && $public) {
+            throw new LogicException(sprintf(
+                '%s is guarded (%s) and says #[PublicAction]. Say which one you mean: remove the guard, or #[PublicAction].',
+                self::displayName($class, $method),
+                implode(', ', $attrs['names']),
+            ));
+        }
+
+        return match (true) {
+            $guarded => 'guarded',
+            $public => 'public',
+            default => null,
+        };
+    }
+
+    /**
+     * Every action's standing, and every action that has none or reads
+     * input nothing checks - for rsc:host-manifest to write, or to fail on,
+     * in the words the engine's build uses.
+     *
+     * @param  array<string, array{class-string, string}|class-string|Closure>  $actions  by name
+     * @return array{standings: array<string, string>, problems: list<string>}
+     */
+    public static function audit(array $actions): array
+    {
+        $standings = [];
+        $undeclared = [];
+        $problems = [];
+
+        foreach ($actions as $name => $callable) {
+            if ($callable instanceof Closure) {
+                continue;
+            }
+
+            [$class, $method] = is_array($callable) ? $callable : [$callable, '__invoke'];
+
+            try {
+                $standing = self::standingOf($callable);
+            } catch (LogicException $e) {
+                $problems[] = $e->getMessage();
+
+                continue;
+            }
+
+            if ($standing === null) {
+                $undeclared[] = '  '.self::displayName($class, $method)." ({$name})";
+            } else {
+                $standings[$name] = $standing;
+            }
+
+            foreach ((new ReflectionMethod($class, $method))->getParameters() as $param) {
+                if (! self::checkable($param)) {
+                    $problems[] = sprintf(
+                        '%s takes $%s as %s, which nothing checks. An action\'s input is checked from its declaration: '
+                        .'a FormRequest, a scalar or a backed enum, a model bound from the page, or a class the container makes. '
+                        .'An array comes through a FormRequest\'s rules().',
+                        self::displayName($class, $method),
+                        $param->getName(),
+                        $param->getType() === null ? 'no type' : (string) $param->getType(),
+                    );
+                }
+            }
+        }
+
+        if ($undeclared !== []) {
+            array_unshift($problems, count($undeclared).' server action(s) say neither who may call them nor that anyone may:'."\n"
+                .implode("\n", $undeclared)."\n"
+                .'Every action is a public endpoint. Guard it - #[Middleware(\'auth\')], #[Authorize(...)] on the method or the class - '
+                .'or say #[PublicAction] (RscKit\PublicAction) if anyone may call it.');
+        }
+
+        ksort($standings);
+
+        return ['standings' => $standings, 'problems' => $problems];
+    }
+
+    /**
+     * Whether a parameter's value is checked by its declaration: a form
+     * request's rules, a scalar's or an enum's type, a model's binding, or
+     * the container's making. A request is the call's own, read by a
+     * method that checks it itself - logout(Request $request).
+     */
+    private static function checkable(ReflectionParameter $param): bool
+    {
+        if (Injected::is($param)) {
+            return true;
+        }
+
+        $check = function (?ReflectionType $type) use (&$check): bool {
+            if ($type instanceof ReflectionUnionType) {
+                foreach ($type->getTypes() as $member) {
+                    if (! $check($member)) {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
+            if (! $type instanceof ReflectionNamedType) {
+                return false;
+            }
+
+            $name = $type->getName();
+
+            if ($type->isBuiltin()) {
+                return in_array($name, ['int', 'string', 'bool', 'float', 'null', 'true', 'false'], true);
+            }
+
+            return is_a($name, Request::class, true)
+                || is_subclass_of($name, BackedEnum::class)
+                || is_subclass_of($name, Model::class);
+        };
+
+        return $check($param->getType());
+    }
+
+    private static function displayName(string $class, string $method): string
+    {
+        return $method === '__invoke' ? $class : "{$class}::{$method}()";
     }
 
     /**
@@ -463,7 +703,7 @@ class CallableRegistry
         $cacheKey = "{$class}::{$method}";
 
         if (! isset($this->attributeCache[$cacheKey])) {
-            $this->attributeCache[$cacheKey] = $this->resolveAttributes($class, $method);
+            $this->attributeCache[$cacheKey] = self::resolveAttributes($class, $method);
         }
 
         $attrs = $this->attributeCache[$cacheKey];
@@ -489,7 +729,7 @@ class CallableRegistry
      *
      * @throws LogicException
      */
-    private function resolveAttributes(string $class, string $method): array
+    private static function resolveAttributes(string $class, string $method): array
     {
         $sources = self::guardSources($class, $method);
 
@@ -884,7 +1124,7 @@ class CallableRegistry
      * names them, with the app's explicit bindings applied: Route::model()
      * makes $this->route('product') the model, as on its own route.
      *
-     * @param  array<int, \ReflectionParameter>  $params
+     * @param  array<int, ReflectionParameter>  $params
      * @param  array<int, mixed>  $values
      * @param  array<string, string>  $page  the params of the page it was posted from, under the method's own
      */
