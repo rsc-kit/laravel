@@ -39,6 +39,9 @@ Follow these on every change; each is explained below.
   can announce.
 - **Authorisation lives in the callable** - `#[Middleware('auth')]`, `#[Authorize]`, a
   policy - never only in the component that shows the button.
+- **Every server action says who may call it** (rsc-kit/laravel 0.38, core
+  0.52): a guard, or `#[PublicAction]` when anyone may - a contact form, a
+  newsletter sign-up. One that says neither fails the build.
 - **Links and redirects are typed:** ``<Link href={`/orders/${id}`}>``, a
   template literal, so a renamed page fails the typecheck.
 - **Metadata is `export const metadata`**, never tags in a page's markup. A
@@ -395,7 +398,7 @@ which is no attribute - fails `rsc:host-manifest` and the call, and names itself
 | `ValidationException`, or a FormRequest that fails | `validationErrors` on the form in an action; 422 from a read in a page |
 | `abort(404)` in a read | the app's `not-found.tsx`; in an action, the message as `formError` |
 | a middleware `abort(429, 'Slow down')` | its own status; an action shows the message as `formError` |
-| `Rsc::refuse('Still in use', ['blockers' => $links])` | the message as `formError`; the data as `result.refusal` only in an action built on `createActionClient()` with `.refusal(schema)`, 409 |
+| `Rsc::refuse('Still in use', ['blockers' => $links])` | the message as `formError`; the data as `result.refusal` and `formRefusal`, typed `unknown` through a stub (core 0.53), 409 |
 | `HttpResponseException` | its response, as if returned: a redirect the browser follows |
 | `back()->withErrors([...])` from an action | 422, each message under its field, as a `ValidationException` |
 
@@ -433,20 +436,32 @@ by the app's generic message on purpose, so a query's SQL never reaches a form.
 A read in a page answers the status itself, as above; `fetchQuery` rejects with
 the message, `.status` and the refusal's `.refusal`.
 
-**Through a generated stub**, `<Form action={orders.delete}>` shows the message
-as `formError`. Awaited directly, the stub **rejects** with an
-`ActionRefusedError` (`@rsc-kit/core/errors`: `.message`, `.status`), so a
-success toast or a navigation to an id that never came back does not run for a
-refused write; `useAction` reports it as `serverError`. Only a redirect resolves.
-An input Laravel refused (a `ValidationException`, a FormRequest that fails)
-rejects with a `ServerValidationError` instead, with `.fieldErrors` and
-`.formErrors` (a nested field dot-joined); `<Form>` shows the fields as it
-always did and `useAction` returns them as `validationErrors`. One rule for a
-stub: anything that did not happen rejects, and only a redirect resolves, so
-`isRedirected` is the only check a caller needs on what came back.
-A plain function has no `.refusal(schema)` to check data against, so the data is
-left out and the renderer's log says so. To act on it, call `rpc()` from an
-action built on `createActionClient()` and declare `.refusal(schema)`.
+**Through a generated stub**, a call resolves with an `ActionResult` (core
+0.53), as an action built on `createActionClient()` does. Nothing Laravel
+answers throws:
+
+```tsx
+const result = await orders.cancel(id)
+if (result.redirected) return   // the browser is already on its way
+if (result.serverError) toast.error(result.serverError)
+```
+
+- The method's value is `result.data`, typed from its return type.
+- A refusal (`abort(429, '…')`, a 403, a 404) is `result.serverError`, and
+  `<Form>` shows it as `formError`. The status is not passed on.
+- `Rsc::refuse('Still in use', $data)` adds the data as `result.refusal`
+  (`formRefusal` in a form), typed `unknown`: nothing checks it on the way, so
+  narrow it - `(formRefusal as Blockers | undefined)?.blockers`. For a message
+  alone, `abort()` is enough.
+- An input Laravel refused (a `ValidationException`, a FormRequest that fails)
+  is `result.validationErrors`, the messages under each field (a nested field
+  dot-joined); `<Form>` shows them under their inputs.
+- Only a failure rejects: a 500, a renderer that cannot reach Laravel.
+
+Check `serverError` and `redirected` before a success toast or a navigation
+after an `await`: a refused write resolves too. There is no
+`ActionRefusedError`, `ServerValidationError` to catch or `isRedirected`
+(removed in core 0.53).
 
 Refuse with data when the input is fine and the answer is still no, and the
 page needs more than a sentence - what is blocking a delete, as links. Do not
@@ -577,10 +592,18 @@ When login lives on the main site instead (a `merchant.` subdomain signing in
 there), give the full url:
 `redirectGuestsTo(fn () => config('app.url').'/login')`.
 
-A query built from `createActionClient().input(schema)` takes that schema's
-input, so a wrong key fails `tsc`. It cannot redirect - a cache library reads
+A query built from `createActionClient().public().input(schema)` (or a
+guarded client's `.use(check)`) takes that schema's input, so a wrong key
+fails `tsc`. The standalone `query()` is gone (core 0.52): a read is
+`client.query(fn)`. It cannot redirect - a cache library reads
 it, nothing navigates - so refuse with `ServerAuthenticationError` (a 401) and
 let the cache's error handler send the visitor to sign in.
+
+A JavaScript action receives only what a schema checked (core 0.52):
+`.input(schema)` for the caller's input, `.args(schema)` for arguments fixed
+with `.bind()`, `.input(formData)` for the posted `FormData` unread. Binding
+arguments to an action without `.args()` is refused, so an id a page fixed
+cannot reach the handler unchecked.
 
 The engine's server-only entries (`request`, `redirect`, `revalidate`, `cache`,
 `section` and the like) are refused in the browser bundle: a build fails, and a
@@ -638,7 +661,8 @@ import * as orders from '../../server-actions/orders'
   and no flat `ordersCancel` any more.
 
 - `make:rsc-action` writes the guards the registry reads; do not hand-write
-  them from memory. It also rewrites `rsc-host.json`, and a running dev
+  them from memory. With no `--auth`, `--can` or `--middleware` it writes
+  `#[Middleware('auth')]`; `--public` writes `#[PublicAction]` instead. It also rewrites `rsc-host.json`, and a running dev
   server restarts, so the export is importable at once.
 - A class you write by hand is picked up when Vite next starts, because
   `vite.config.ts` runs `php artisan rsc:host-manifest`.
@@ -659,14 +683,12 @@ import * as orders from '../../server-actions/orders'
   JS action). Without it the page is new and the sidebar stale until a reload.
 - A call to a generated stub that was redirected (a returned `redirect()`,
   or a guard sending an expired session to `/login`) resolves with
-  `{ redirected }`, not the method's return value; the stub is typed
-  `Promise<T | Redirected>`. Narrow with `isRedirected` from
-  `@rsc-kit/core/errors` before reading the value, and before any success toast
-  after an `await` of a void stub. `<Form>` and `useAction` already skip
+  `{ redirected }`: check `result.redirected` before reading `result.data`,
+  and before any success toast after an `await` of a void stub. `<Form>` and `useAction` already skip
   `onSuccess` for it - except a redirect back to the page the action was
   called from (`back()`, Fortify's 2FA enable), which is the save succeeding:
-  `onSuccess` runs and `resetOnSuccess` resets (core 0.45). `tsc` does not see a redirect read as text
-  (`` `/t/${id}` `` goes to `/t/[object Object]`): the project's oxlint runs
+  `onSuccess` runs and `resetOnSuccess` resets (core 0.45). `tsc` does not see an action result read as text
+  (`` `/t/${result}` `` goes to `/t/[object Object]` - read `result.data`): the project's oxlint runs
   `typescript/restrict-template-expressions`, `no-base-to-string` and
   `restrict-plus-operands` with `--type-aware`.
 - An action can log someone in: `Auth::login()` (or any `Cookie::queue`)
@@ -677,8 +699,9 @@ import * as orders from '../../server-actions/orders'
 - Saying a save worked, when the visitor stays on the page: return the
   message and let the form show it. Declare the method `: string`, return
   `__('Password updated.')`, and write
-  `<Form action={password.update} onSuccess={(message) => toast.success(message)}>`.
-  `onSuccess` is typed from the method (core 0.45.4), the same as useAction's.
+  `<Form action={password.update} onSuccess={(result) => toast.success(result.data)}>`.
+  `<Form>`'s `onSuccess` gets the action's result, `result.data` typed from the
+  method; useAction's gets the data itself.
   Nothing is flashed and nothing renders for it, so a page the router kept
   never toasts twice. Call `Rsc::revalidate()` first when the save changed
   what the page shows. Do not flash and `back()` for this.
@@ -695,6 +718,45 @@ import * as orders from '../../server-actions/orders'
   action's `flash()` leaves; Laravel's flash never reaches it.
 - A change that did not come from the tab - a webhook, a job, another user -
   is `Rsc::changed()`, below.
+
+### Every action says who may call it
+
+An action is a public endpoint whatever page shows its button: anyone can post
+to it without the page. From rsc-kit/laravel 0.38 and core 0.52 each one is
+**guarded** - a `#[Middleware]` or `#[Authorize]` on the class or the method,
+still applying after any `#[WithoutMiddleware]` - or **public**, saying so:
+
+```php
+use RscKit\PublicAction;
+
+class Newsletter
+{
+    #[PublicAction]
+    public function join(JoinNewsletter $request): string
+    {
+        // ...
+    }
+}
+```
+
+- `php artisan rsc:host-manifest` (which Vite runs) and `rsc:cache` fail on an
+  action that says neither, or both, and name it. At runtime one answers 404,
+  as a name nobody registered. There is no opt-out: a method that was never
+  meant to be called from the browser goes on a class outside
+  `app/Rsc/Actions`.
+- `#[PublicAction]` is said where the action is written: a parent's does not
+  reach a child class, so an inherited helper on a guarded class stays guarded.
+- An action's parameters must be checked: a FormRequest, a model, a backed
+  enum, a scalar type, a service, or a plain `Request` read by hand. No type,
+  `mixed`, `array` or `object` fails the manifest - an array comes through a
+  FormRequest's rules.
+- `rpc()` functions have no standing: the renderer calls them with the shared
+  secret, never a browser.
+- A JavaScript action in the same app follows the same rule:
+  `createActionClient().use(check)` or `.public()`. The build prints the public
+  ones on every run, and `createTestApp().anonymous()` lists what a visitor
+  with no session gets past - assert it is empty
+  (`expect((await app.anonymous()).passed).toEqual([])`).
 
 ## Refreshing on Outside Changes
 
@@ -915,7 +977,7 @@ export function NewOrder() {
 - From a button rather than a form, use `useAction` from
   `@rsc-kit/core/useAction`: `execute`, `isPending`, `onSuccess`, `onError`
   and an `optimistic` option. It takes a generated stub as it is (core 0.45),
-  and `onSuccess` gets what the PHP method returned:
+  and `onSuccess` gets what the PHP method returned (the result's `data`):
   `useAction(verification.send)`, with `{ onSuccess }` as its second argument.
 - A form with nothing to show - a sign-out button - can be a plain `<form>`
   (core 0.45.3): `<form action={session.destroy}>` typechecks, and a redirect
