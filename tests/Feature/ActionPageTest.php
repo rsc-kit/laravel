@@ -13,6 +13,7 @@ use Illuminate\Testing\TestResponse;
 use RscKit\CallableRegistry;
 use RscKit\Http\HostCallController;
 use RscKit\Http\HostCallDispatcher;
+use RscKit\PublicAction;
 
 /**
  * An action's guards judging the page it was posted from.
@@ -242,6 +243,12 @@ class ReadsTheTeam
         return $request->attributes->get('team');
     }
 
+    #[PublicAction]
+    public function unguarded(Request $request): ?string
+    {
+        return $request->attributes->get('team');
+    }
+
     #[Middleware('finds-team')]
     public function update(TeamFormRequest $request): ?string
     {
@@ -276,6 +283,7 @@ describe('what a guard put on the request', function () {
         $registry = app(CallableRegistry::class);
         $registry->register('Team.show', [ReadsTheTeam::class, 'show']);
         $registry->register('Team.update', [ReadsTheTeam::class, 'update']);
+        $registry->register('Team.unguarded', [ReadsTheTeam::class, 'unguarded']);
     });
 
     it('reaches the action\'s Request', function (?array $page) {
@@ -284,6 +292,17 @@ describe('what a guard put on the request', function () {
         'posted from a page' => [['url' => 'http://localhost/teams', 'params' => []]],
         'no page' => [null],
     ]);
+
+    // The guards' request is the call's own: the next call, in the same
+    // process, starts from nothing - a worker serving one visitor after
+    // another does not hand the second the first one's team.
+    it('is that call\'s alone', function () {
+        $page = ['url' => 'http://localhost/teams', 'params' => []];
+
+        callFromPage('Team.show', [[]], $page)->assertOk()->assertJson(['result' => 'acme']);
+        callFromPage('Team.unguarded', [[]], $page)->assertOk()->assertJson(['result' => null]);
+        expect(app(CallableRegistry::class)->execute('Team.unguarded', [[]]))->toBeNull();
+    });
 
     it('reaches a FormRequest, its authorize() included', function () {
         callFromPage('Team.update', [[]], ['url' => 'http://localhost/teams', 'params' => []])->assertOk()->assertJson(['result' => 'acme']);
