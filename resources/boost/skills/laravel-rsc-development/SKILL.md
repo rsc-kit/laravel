@@ -1486,6 +1486,10 @@ The renderer keeps a public one itself - ISR, with or without a CDN:
 
 A strict policy goes in the renderer's config, never in Laravel:
 
+`rsc:install` writes none, because an existing app may load scripts a policy
+would refuse. (A new JavaScript app from `create-rsc-kit` gets one by default
+from 0.54.) Add it yourself:
+
 ```ts title="vite.config.ts"
 rscKit({ contentSecurityPolicy: {} })   // default-src 'self', no 'unsafe-inline'
 rscKit({ contentSecurityPolicy: { extend: { 'frame-src': 'https://challenges.cloudflare.com' } } })   // 0.43+
@@ -1543,6 +1547,14 @@ a `.test` page may be Herd Studio's injection, not the app's. Every dev page ren
 composer install --no-dev --optimize-autoloader
 npm ci && npm run build
 ```
+
+- Core 0.54 builds with Nitro `3.0.261211-rc` or newer, and a build with an
+  older one stops and names the version. Bump `"nitro"` in `package.json` with
+  `@rsc-kit/core`, in the same commit.
+- On `SIGTERM` the server finishes in-flight requests (`SERVER_SHUTDOWN_TIMEOUT`,
+  5 s), calls `shutdown()` from `instrumentation.ts` to close what it opened,
+  and exits (core 0.54: as soon as the requests are done). A queue worker or
+  `php artisan` process is Laravel's and stops on its own.
 
 - The build runs `rsc:host-manifest`, so PHP must boot on the build machine,
   and the functions pages read, so it needs the database and `APP_URL`

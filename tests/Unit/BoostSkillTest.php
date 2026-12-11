@@ -164,6 +164,9 @@ dataset('what an agent must be told', [
     'an action parameter nothing checks fails the manifest' => ['`mixed`, `array` or `object` fails the manifest'],
     'a JavaScript action is .use() or .public(), and anonymous() lists what a stranger gets past' => ['`createActionClient().use(check)` or `.public()`', 'anonymous()).passed'],
     'the standalone query() is gone; a read is client.query(fn)' => ['`client.query(fn)`'],
+    'core 0.54 builds with Nitro 3.0.261211-rc, bumped with core' => ['Nitro `3.0.261211-rc` or newer'],
+    'SIGTERM drains, calls instrumentation shutdown(), and exits' => ['calls `shutdown()` from `instrumentation.ts`'],
+    'rsc:install writes no Content Security Policy; the app adds contentSecurityPolicy itself' => ['`rsc:install` writes none'],
 ]);
 
 it('says it', function (string $needle) use ($skill) {
