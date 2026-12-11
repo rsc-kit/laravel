@@ -1070,6 +1070,14 @@ class CallableRegistry
         $callRequest = $this->container->make('request')->duplicate([], $data);
         $callRequest->setJson(new InputBag($data));
 
+        // What the guards put on the request is the method's too, as on a
+        // route: a middleware that found the team hands it on as an
+        // attribute. They ran against the page's request, not this one, and
+        // the method looked it up again.
+        if ($this->page !== null) {
+            $callRequest->attributes->add($this->page->attributes->all());
+        }
+
         // The page's params first, then the method's own arguments by name:
         // posted from /verify-email/{id}/{hash}, EmailVerificationRequest's
         // $this->route('id') is the page's, as on Laravel's own route.
