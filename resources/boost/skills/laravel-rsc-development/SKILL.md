@@ -752,6 +752,22 @@ class Newsletter
   FormRequest's rules.
 - `rpc()` functions have no standing: the renderer calls them with the shared
   secret, never a browser.
+- What a guard finds, it hands to the action: a request attribute its
+  middleware sets reaches the method and a FormRequest's `authorize()`, so the
+  action does not look it up again (rsc-kit/laravel 0.38.1). The guards run
+  on the page's request, so `$request->route('team')` there is the page's
+  `[team]`. Each call starts with no attributes.
+
+  ```php
+  // the 'finds-team' middleware
+  $request->attributes->set('team', $request->user()->teams()->findOrFail($request->route('team')));
+
+  #[Middleware(['auth', 'finds-team'])]
+  public function rename(RenameTeamRequest $request): void
+  {
+      $request->attributes->get('team')->update($request->validated());
+  }
+  ```
 - A JavaScript action in the same app follows the same rule:
   `createActionClient().use(check)` or `.public()`. The build prints the public
   ones on every run, and `createTestApp().anonymous()` lists what a visitor

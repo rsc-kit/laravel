@@ -161,6 +161,7 @@ dataset('what an agent must be told', [
     'an admin source may answer findMany and count for a big table' => ['findMany'],
     'every server action is guarded or #[PublicAction], and one that is neither fails the manifest' => ['#[PublicAction]', 'One that says neither fails the build', 'There is no opt-out'],
     'make:rsc-action writes an auth guard by default, and --public' => ['`--public` writes `#[PublicAction]`'],
+    'a request attribute an action\'s middleware sets reaches the method and its FormRequest, from the page\'s request' => ['hands to the action', "\$request->attributes->get('team')", 'Each call starts with no attributes'],
     'an action parameter nothing checks fails the manifest' => ['`mixed`, `array` or `object` fails the manifest'],
     'a JavaScript action is .use() or .public(), and anonymous() lists what a stranger gets past' => ['`createActionClient().use(check)` or `.public()`', 'anonymous()).passed'],
     'the standalone query() is gone; a read is client.query(fn)' => ['`client.query(fn)`'],
