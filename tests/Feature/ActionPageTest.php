@@ -233,3 +233,59 @@ describe('a guard reading what the form posted', function () {
         callFromPage('Session.store', [['email' => 'grace@example.com']], $page)->assertOk()->assertJson(['result' => 'grace@example.com']);
     });
 });
+
+class ReadsTheTeam
+{
+    #[Middleware('finds-team')]
+    public function show(Request $request): ?string
+    {
+        return $request->attributes->get('team');
+    }
+
+    #[Middleware('finds-team')]
+    public function update(TeamFormRequest $request): ?string
+    {
+        return $request->attributes->get('team');
+    }
+}
+
+class TeamFormRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->attributes->get('team') === 'acme';
+    }
+
+    public function rules(): array
+    {
+        return [];
+    }
+}
+
+// A guard that looked something up hands it on as Laravel's own middleware
+// does, on the request. The guards ran against a request for the page and the
+// method was given a copy of the call's, so the action looked it up again.
+describe('what a guard put on the request', function () {
+    beforeEach(function () {
+        app('router')->aliasMiddleware('finds-team', function (Request $request, Closure $next) {
+            $request->attributes->set('team', 'acme');
+
+            return $next($request);
+        });
+
+        $registry = app(CallableRegistry::class);
+        $registry->register('Team.show', [ReadsTheTeam::class, 'show']);
+        $registry->register('Team.update', [ReadsTheTeam::class, 'update']);
+    });
+
+    it('reaches the action\'s Request', function (?array $page) {
+        callFromPage('Team.show', [[]], $page)->assertOk()->assertJson(['result' => 'acme']);
+    })->with([
+        'posted from a page' => [['url' => 'http://localhost/teams', 'params' => []]],
+        'no page' => [null],
+    ]);
+
+    it('reaches a FormRequest, its authorize() included', function () {
+        callFromPage('Team.update', [[]], ['url' => 'http://localhost/teams', 'params' => []])->assertOk()->assertJson(['result' => 'acme']);
+    });
+});
