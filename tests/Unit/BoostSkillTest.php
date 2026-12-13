@@ -168,6 +168,7 @@ dataset('what an agent must be told', [
     'core 0.54 builds with Nitro 3.0.261211-rc, bumped with core' => ['Nitro `3.0.261211-rc` or newer'],
     'SIGTERM drains, calls instrumentation shutdown(), and exits' => ['calls `shutdown()` from `instrumentation.ts`'],
     'rsc:install writes no Content Security Policy; the app adds contentSecurityPolicy itself' => ['`rsc:install` writes none'],
+    '<Form>\'s onSuccess is split on redirected, and data is the method\'s type after the check' => ['if (result.redirected) return'],
 ]);
 
 it('says it', function (string $needle) use ($skill) {

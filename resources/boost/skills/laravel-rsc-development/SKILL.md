@@ -701,7 +701,9 @@ import * as orders from '../../server-actions/orders'
   `__('Password updated.')`, and write
   `<Form action={password.update} onSuccess={(result) => toast.success(result.data)}>`.
   `<Form>`'s `onSuccess` gets the action's result, `result.data` typed from the
-  method; useAction's gets the data itself.
+  method once `if (result.redirected) return` has ruled out a redirect back to
+  the page - a success with no data; before it, data is `string | undefined`
+  (0.54.2). useAction's gets the data itself.
   Nothing is flashed and nothing renders for it, so a page the router kept
   never toasts twice. Call `Rsc::revalidate()` first when the save changed
   what the page shows. Do not flash and `back()` for this.
