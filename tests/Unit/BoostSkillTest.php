@@ -169,6 +169,10 @@ dataset('what an agent must be told', [
     'SIGTERM drains, calls instrumentation shutdown(), and exits' => ['calls `shutdown()` from `instrumentation.ts`'],
     'rsc:install writes no Content Security Policy; the app adds contentSecurityPolicy itself' => ['`rsc:install` writes none'],
     '<Form>\'s onSuccess is split on redirected, and data is the method\'s type after the check' => ['if (result.redirected) return'],
+    'core 0.55 requires React 19.3' => ['React `^19.3.0`'],
+    'a revalidate page renders at build; a throw fails it; prerender = false and RSC_PRERENDER=0 opt out' => ['`npm run build` renders it', '`export const prerender = false`', '`RSC_PRERENDER=0`'],
+    'a 429 from a CDN or proxy reaches the form with its wait, formRetryAfter' => ['`formRetryAfter`'],
+    'a form posted without JavaScript keeps what was typed, shows formError and sets succeeded' => ['never a field whose name'],
 ]);
 
 it('says it', function (string $needle) use ($skill) {
