@@ -56,7 +56,7 @@ class ConformanceServiceProvider extends ServiceProvider
         $registry->register('Conformance.unauthenticated', fn () => throw new AuthenticationException);
         $registry->register('Conformance.unauthorized', fn () => throw new AuthorizationException);
         $registry->register('Conformance.notFound', fn () => abort(404));
-        $registry->register('Conformance.refuse', fn () => abort(429, 'Slow down.'));
+        $registry->register('Conformance.refuse', fn () => abort(429, 'Slow down.', ['Retry-After' => 30]));
         $registry->register('Conformance.refuseWithData', fn () => Rsc::refuse('Still in use', [
             'blockers' => [['id' => 7, 'href' => '/orders/7']],
         ]));

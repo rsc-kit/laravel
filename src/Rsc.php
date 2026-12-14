@@ -82,10 +82,15 @@ class Rsc
      * The message is shown as written - never replaced by a generic one - and
      * the data reaches the page as the action's `result.refusal`, once its
      * `.refusal(schema)` has checked it. 409 unless told otherwise.
+     *
+     * A 429 with `retryAfter` is a rate limit: the action answers 429 with
+     * `Retry-After`, which a CDN in front of the app can read.
+     *
+     *     Rsc::refuse('Too many attempts.', status: 429, retryAfter: RateLimiter::availableIn($key));
      */
-    public static function refuse(string $message, mixed $data = null, int $status = 409): never
+    public static function refuse(string $message, mixed $data = null, int $status = 409, ?int $retryAfter = null): never
     {
-        throw new RscRefusalException($message, $data, $status);
+        throw new RscRefusalException($message, $data, $status, $retryAfter);
     }
 
     /** Everything below the layouts, without re-rendering the layouts. */

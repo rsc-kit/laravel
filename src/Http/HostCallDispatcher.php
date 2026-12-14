@@ -259,7 +259,7 @@ class HostCallDispatcher
         } catch (RscRefusalException $e) {
             // Rsc::refuse(): an answer, never reported, with its data beside
             // the message. Without data it is the refusal it always was.
-            $reply = ['error' => $e->getMessage() ?: 'Refused.', 'refusalStatus' => $e->getStatusCode()];
+            $reply = ['error' => $e->getMessage() ?: 'Refused.', 'refusalStatus' => $e->getStatusCode(), ...$this->retryAfter($e)];
 
             if ($e->getData() !== null) {
                 $reply['refusalData'] = $this->jsonReady($e->getData());
@@ -284,7 +284,7 @@ class HostCallDispatcher
 
             return [
                 'status' => $e->getStatusCode(),
-                'reply' => ['error' => $e->getMessage() ?: 'Refused.', 'refusalStatus' => $e->getStatusCode()],
+                'reply' => ['error' => $e->getMessage() ?: 'Refused.', 'refusalStatus' => $e->getStatusCode(), ...$this->retryAfter($e)],
             ];
         } catch (\Throwable $e) {
             return $this->failure($e);
@@ -548,5 +548,20 @@ class HostCallDispatcher
     private function fail(int $status, string $message): array
     {
         return ['status' => $status, 'reply' => ['error' => $message]];
+    }
+
+    /**
+     * A 429's wait, for the renderer to answer the action's own 429 with:
+     * throttle's `Retry-After`, or abort(429, '…', ['Retry-After' => 30]).
+     * Seconds only - a date there is left out, and the action answers 429
+     * without one, as it does for a limit that said nothing.
+     *
+     * @return array{refusalRetryAfter?: int}
+     */
+    private function retryAfter(HttpExceptionInterface $e): array
+    {
+        $wait = $e->getStatusCode() === 429 ? ($e->getHeaders()['Retry-After'] ?? null) : null;
+
+        return is_numeric($wait) && (int) $wait >= 0 ? ['refusalRetryAfter' => (int) $wait] : [];
     }
 }

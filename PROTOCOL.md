@@ -59,7 +59,7 @@ message to tell an invalid form from a broken server
 | no session | `AuthenticationException` | 401 | `unauthenticated: true`, `error` |
 | a session, and still no | `AuthorizationException` | 403 | `unauthorized: true`, `error` |
 | go somewhere else | a returned `redirect()`, or `HttpResponseException` | **200** | `redirect: "/login"`, `redirectStatus` |
-| a middleware aborted | `HttpException` (`abort(429, 'Slow down')`) | that status | `error`, `refusalStatus: 429` |
+| a middleware aborted | `HttpException` (`abort(429, 'Slow down')`) | that status | `error`, `refusalStatus: 429` ; a 429 with a `Retry-After` in seconds adds `refusalRetryAfter` |
 | refused on purpose | `Rsc::refuse('Still in use', $data)` | 409 unless given | `error`, `refusalStatus`, `refusalData` |
 | the function failed | anything else | 500 | `error`, and under `app.debug` `debug` |
 
@@ -77,6 +77,11 @@ message to tell an invalid form from a broken server
   replaces it with a generic one; a reply without it is a failure and is
   replaced. So an `abort()` carries a message worth showing - with none, the
   reply says `Refused.`
+- **`refusalRetryAfter` is a 429's wait, in seconds**: the throttle's
+  `Retry-After`, `abort(429, '…', ['Retry-After' => 30])`, or
+  `Rsc::refuse('…', status: 429, retryAfter: 30)`. The renderer answers the
+  action's own 429 with it as `Retry-After`, so a CDN in front can read the
+  limit. A date there, or another status, sends none.
 - **A failure is reported**, because the endpoint answers it itself and
   Laravel's handler never sees it. Without `app.debug` its `error` is
   `"Server Error"`: the real message may name a query or a path. With it,

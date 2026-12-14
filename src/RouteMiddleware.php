@@ -271,7 +271,12 @@ class RouteMiddleware
 
         $status = $answer instanceof SymfonyResponse ? $answer->getStatusCode() : 403;
 
-        throw new HttpException($status >= 400 ? $status : 403, 'Refused by middleware.');
+        // A limiter that answered rather than threw still said how long to wait.
+        $headers = $answer instanceof SymfonyResponse && $answer->headers->has('Retry-After')
+            ? ['Retry-After' => $answer->headers->get('Retry-After')]
+            : [];
+
+        throw new HttpException($status >= 400 ? $status : 403, 'Refused by middleware.', null, $headers);
     }
 
     /**
