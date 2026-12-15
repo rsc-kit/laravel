@@ -449,6 +449,10 @@ if (result.serverError) toast.error(result.serverError)
 - The method's value is `result.data`, typed from its return type.
 - A refusal (`abort(429, '…')`, a 403, a 404) is `result.serverError`, and
   `<Form>` shows it as `formError`. The status is not passed on.
+- A 429 is also the action's own status (core 0.56), with the throttle's
+  `Retry-After` (rsc-kit/laravel 0.39), so a CDN can read the limit. Nothing
+  to write for `throttle`. A limit you count yourself says its wait in seconds:
+  `Rsc::refuse('Too many attempts.', status: 429, retryAfter: RateLimiter::availableIn($key))`.
 - A 429 from something in front of the app - a CDN, a proxy, the host's edge -
   reaches the form as "Too many attempts. Try again in 40 seconds.", the wait
   read from `Retry-After` (core 0.55; it was "Something went wrong").
@@ -1306,6 +1310,32 @@ resource, a block or a public form. `storage` is
 record saves. Press ships none: write to the bucket your Laravel disk reads,
 since `rpc()` carries JSON and Laravel gets the url, not the file. Uploads are
 stored only after the rest of the form passes.
+
+**Straight to the bucket** (press 0.56): give `storage` `{ presign, claim }`
+instead of `put`, each an `rpc()` to Laravel. The browser then uploads to the
+bucket and the app never carries the file:
+
+```ts
+import type { DirectStorage } from '@rsc-kit/press'
+
+export const uploads: DirectStorage = {
+  presign: () => rpc('Uploads.presign'),
+  claim: (key, { field, maxSize }) => rpc('Uploads.claim', key, field, maxSize ?? null),
+}
+```
+
+- `Uploads::presign()` returns
+  `['key' => $key, ...Storage::disk('s3')->temporaryUploadUrl($key, now()->addMinutes(10))]`
+  with a fresh temporary `$key`.
+- `Uploads::claim()` runs on save and returns the url to store. Nothing else
+  has seen the bytes: check the type from them and the size there, and refuse
+  with a `ValidationException` under `$field`. Copy the file out of the
+  temporary prefix, never move it - a refused save claims the same key again.
+- It needs `RSC_SIGNING_SECRET` in production, the bucket's CORS allowing the
+  site, the bucket in `connect-src` under a CSP, and a lifecycle rule that
+  empties the temporary prefix.
+- Without JavaScript the field is refused, unless `storage` has `put` too.
+
 An image field refuses SVG unless `accept` names it (`'image/svg+xml'` or
 `'.svg'`): a wildcard like `'image/*'` takes only what the bytes prove - PNG,
 JPEG, GIF, WebP, AVIF, PDF. One with nothing provable under it (`'text/*'`,
@@ -1324,7 +1354,8 @@ JPEG, GIF, WebP, AVIF, PDF. One with nothing provable under it (`'text/*'`,
   either. Then give the renderer the new value, then remove
   `RSC_HOST_CALL_SECRET_PREVIOUS`. No call is refused (rsc-kit/laravel 0.21;
   before that, change both together).
-- `RSC_SIGNING_SECRET` is the renderer's, for `refreshOn`: a long random
+- `RSC_SIGNING_SECRET` is the renderer's, for `refreshOn` and uploads
+  that go straight to the bucket: a long random
   string, the same on every instance. It is not the host-call secret and
   does not fall back to it. In production, an app that uses `refreshOn`
   without it refuses to serve.
