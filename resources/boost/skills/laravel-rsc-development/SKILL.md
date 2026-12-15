@@ -449,6 +449,11 @@ if (result.serverError) toast.error(result.serverError)
 - The method's value is `result.data`, typed from its return type.
 - A refusal (`abort(429, '…')`, a 403, a 404) is `result.serverError`, and
   `<Form>` shows it as `formError`. The status is not passed on.
+- A 429 from something in front of the app - a CDN, a proxy, the host's edge -
+  reaches the form as "Too many attempts. Try again in 40 seconds.", the wait
+  read from `Retry-After` (core 0.55; it was "Something went wrong").
+  `formRetryAfter` is that wait in seconds, null when none was sent, for a
+  form that draws its own words.
 - `Rsc::refuse('Still in use', $data)` adds the data as `result.refusal`
   (`formRefusal` in a form), typed `unknown`: nothing checks it on the way, so
   narrow it - `(formRefusal as Blockers | undefined)?.blockers`. For a message
@@ -701,7 +706,9 @@ import * as orders from '../../server-actions/orders'
   `__('Password updated.')`, and write
   `<Form action={password.update} onSuccess={(result) => toast.success(result.data)}>`.
   `<Form>`'s `onSuccess` gets the action's result, `result.data` typed from the
-  method; useAction's gets the data itself.
+  method once `if (result.redirected) return` has ruled out a redirect back to
+  the page - a success with no data; before it, data is `string | undefined`
+  (0.55). useAction's gets the data itself.
   Nothing is flashed and nothing renders for it, so a page the router kept
   never toasts twice. Call `Rsc::revalidate()` first when the save changed
   what the page shows. Do not flash and `back()` for this.
@@ -938,6 +945,10 @@ export function NewOrder() {
 - `optimistic={(data) => addOptimistic(data)}` pairs with React's
   `useOptimistic`; a failure takes it back.
 - `resetOnSuccess` is on by default.
+- Posted before its JavaScript loads, or with it off (core 0.55), a refused
+  form comes back with what was typed - text only, never a field whose name
+  contains `password`, as Laravel's `withInput()` - a refusal not about a
+  field is `formError`, and an accepted post sets `succeeded`. Nothing to add.
 - On `<Form action={register} precognitive>` (core 0.47), a field is checked
   with Laravel when it is left having changed: Precognition. Without the prop
   the server hears from the form only on submit and `validate()`; a `schema`
@@ -1472,6 +1483,15 @@ The renderer keeps a public one itself - ISR, with or without a CDN:
   several pods.
 - It is kept in `installCacheStore()`'s store (Redis) or 64 MB of the
   renderer's memory. It is off in dev and with `pageCache: false`.
+- From core 0.55 `npm run build` renders it, as Next.js ISR does, and the
+  first visitor gets the stored copy. A page that throws while rendering fails
+  the build, so the database its `rpc()` calls read must be reachable from the
+  build. A page Laravel's middleware guards, an unlisted `[param]`, a
+  `redirect()` or `notFound()`, `await connection()`, or Laravel not answering
+  at all leaves it to its first visit, with the reason in the build's output.
+  `export const prerender = false` beside `revalidate` does the same for one
+  page; `RSC_PRERENDER=0` in the build's environment renders nothing at build,
+  for a pipeline that has no database.
 
 - Its `rpc()` calls reach Laravel as nobody: no cookie, no `Authorization`,
   and a cookie Laravel sets is dropped. `auth()->user()` is null there.
@@ -1564,6 +1584,8 @@ composer install --no-dev --optimize-autoloader
 npm ci && npm run build
 ```
 
+- Core 0.55 requires React `^19.3.0` (`ViewTransition`): bump `react` and
+  `react-dom` with `@rsc-kit/core`.
 - Core 0.54 builds with Nitro `3.0.261211-rc` or newer, and a build with an
   older one stops and names the version. Bump `"nitro"` in `package.json` with
   `@rsc-kit/core`, in the same commit.
