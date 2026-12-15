@@ -469,7 +469,11 @@ class CallableRegistry
             // A controller that answers a JSON 429 or 403 refused, and its
             // data read as the action's result said it had worked.
             if ($result->getStatusCode() >= 400) {
-                abort($result->getStatusCode(), is_array($data) && is_string($data['message'] ?? null) ? $data['message'] : '');
+                abort(
+                    $result->getStatusCode(),
+                    is_array($data) && is_string($data['message'] ?? null) ? $data['message'] : '',
+                    $result->headers->has('Retry-After') ? ['Retry-After' => $result->headers->get('Retry-After')] : [],
+                );
             }
 
             return $data;

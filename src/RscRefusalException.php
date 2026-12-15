@@ -18,9 +18,9 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  */
 class RscRefusalException extends HttpException
 {
-    public function __construct(string $message, private mixed $data = null, int $status = 409)
+    public function __construct(string $message, private mixed $data = null, int $status = 409, ?int $retryAfter = null)
     {
-        parent::__construct($status, $message);
+        parent::__construct($status, $message, null, $retryAfter === null ? [] : ['Retry-After' => $retryAfter]);
     }
 
     /** What the page can act on beside the message. Null for a refusal that only says why. */

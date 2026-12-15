@@ -4,11 +4,13 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Support\Arrayable;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Validation\ValidationException;
 use RscKit\CallableRegistry;
 use RscKit\Http\HostCallDispatcher;
 use RscKit\Revalidation;
+use RscKit\RouteMiddleware;
 use RscKit\Rsc;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -584,5 +586,44 @@ describe('the route', function () {
             ->contains(fn ($route) => $route->uri() === ltrim(config('rsc.host_call_path'), '/'));
 
         expect($registered)->toBeFalse();
+    });
+});
+
+describe('a 429 says how long to wait', function () {
+    // The renderer answers the action's own 429 with this as Retry-After, so
+    // a CDN in front of the app can read the limit Laravel's throttle set.
+    $refusalOf = fn (Closure $callable) => dispatcherWith(['Login.attempt' => $callable])
+        ->dispatch(['function' => 'Login.attempt', 'args' => []]);
+
+    it('sends the throttle\'s Retry-After as refusalRetryAfter', function () use ($refusalOf) {
+        $answer = $refusalOf(fn () => throw new ThrottleRequestsException('Too Many Attempts.', null, ['Retry-After' => 42]));
+
+        expect($answer['status'])->toBe(429)
+            ->and($answer['reply'])->toBe(['error' => 'Too Many Attempts.', 'refusalStatus' => 429, 'refusalRetryAfter' => 42]);
+    });
+
+    it('sends what abort() and Rsc::refuse() were given', function () use ($refusalOf) {
+        expect($refusalOf(fn () => abort(429, 'Slow down.', ['Retry-After' => '30']))['reply']['refusalRetryAfter'])->toBe(30)
+            ->and($refusalOf(fn () => Rsc::refuse('Slow down.', status: 429, retryAfter: 12))['reply']['refusalRetryAfter'])->toBe(12);
+    });
+
+    it('sends nothing for a 429 that said nothing, a date, or another status', function () use ($refusalOf) {
+        expect($refusalOf(fn () => abort(429, 'Slow down.'))['reply'])->not->toHaveKey('refusalRetryAfter')
+            ->and($refusalOf(fn () => abort(429, 'Slow down.', ['Retry-After' => 'Wed, 21 Oct 2026 07:28:00 GMT']))['reply'])->not->toHaveKey('refusalRetryAfter')
+            ->and($refusalOf(fn () => abort(503, 'Busy.', ['Retry-After' => 30]))['reply'])->not->toHaveKey('refusalRetryAfter');
+    });
+
+    it('keeps the wait of a limiter that answered rather than threw', function () use ($refusalOf) {
+        app('router')->aliasMiddleware('answers-429', fn () => response('Too many.', 429, ['Retry-After' => 9]));
+
+        $answer = $refusalOf(fn () => RouteMiddleware::through(app(), request(), [app('router')->getMiddleware()['answers-429']]));
+
+        expect($answer['status'])->toBe(429)->and($answer['reply']['refusalRetryAfter'])->toBe(9);
+    });
+
+    it('keeps the wait of a JSON 429 a method returned', function () use ($refusalOf) {
+        $answer = $refusalOf(fn () => response()->json(['message' => 'Too many attempts.'], 429, ['Retry-After' => 5]));
+
+        expect($answer['reply'])->toBe(['error' => 'Too many attempts.', 'refusalStatus' => 429, 'refusalRetryAfter' => 5]);
     });
 });
