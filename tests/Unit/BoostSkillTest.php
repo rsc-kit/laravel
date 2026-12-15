@@ -172,7 +172,7 @@ dataset('what an agent must be told', [
     'core 0.55 requires React 19.3' => ['React `^19.3.0`'],
     'a revalidate page renders at build; a throw fails it; prerender = false and RSC_PRERENDER=0 opt out' => ['`npm run build` renders it', '`export const prerender = false`', '`RSC_PRERENDER=0`'],
     'a 429 from a CDN or proxy reaches the form with its wait, formRetryAfter' => ['`formRetryAfter`'],
-    'a form posted without JavaScript keeps what was typed, shows formError and sets succeeded' => ['never a field whose name'],
+    'a form posted without JavaScript keeps what was typed, shows formError and sets succeeded' => ['never a field whose name', 'defaultValue={data.email}'],
     'a throttle\'s Retry-After reaches the action\'s 429, and Rsc::refuse() takes retryAfter' => ['retryAfter: RateLimiter::availableIn($key)'],
     'an admin upload goes straight to the bucket with presign and claim; claim checks the bytes and copies' => ['temporaryUploadUrl(', 'check the type from them and the size', 'never move it'],
 ]);

@@ -952,7 +952,9 @@ export function NewOrder() {
 - Posted before its JavaScript loads, or with it off (core 0.55), a refused
   form comes back with what was typed - text only, never a field whose name
   contains `password`, as Laravel's `withInput()` - a refusal not about a
-  field is `formError`, and an accepted post sets `succeeded`. Nothing to add.
+  field is `formError`, and an accepted post sets `succeeded`. What was typed
+  is in `data`: an uncontrolled input takes it as `defaultValue={data.email}`,
+  and one bound with `field()` gets it without asking.
 - On `<Form action={register} precognitive>` (core 0.47), a field is checked
   with Laravel when it is left having changed: Precognition. Without the prop
   the server hears from the form only on submit and `validate()`; a `schema`
