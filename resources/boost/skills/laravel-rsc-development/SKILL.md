@@ -1348,6 +1348,28 @@ export const uploads: DirectStorage = {
   has seen the bytes: check the type from them and the size there, and refuse
   with a `ValidationException` under `$field`. Copy the file out of the
   temporary prefix, never move it - a refused save claims the same key again.
+- Copy only the file you checked: the signed url still works, so another file
+  can take the key after the check. And not with `$disk->copy()`, which keeps
+  the type the browser sent. With `$s3 = $disk->getClient()`, read the bytes,
+  the size and the ETag in one request, then copy on that ETag:
+
+  ```php
+  $sent = $s3->getObject(['Bucket' => $bucket, 'Key' => $disk->path($key), 'Range' => 'bytes=0-1023']);
+  $type = (new \finfo(FILEINFO_MIME_TYPE))->buffer((string) $sent['Body']);
+  $size = (int) Str::afterLast($sent['ContentRange'], '/');
+  // refuse on $type or $size, then:
+  $s3->copyObject([
+      'Bucket' => $bucket,
+      'CopySource' => $bucket.'/'.$disk->path($key),
+      'CopySourceIfMatch' => $sent['ETag'],
+      'Key' => $disk->path($kept),
+      'MetadataDirective' => 'REPLACE',
+      'ContentType' => $type,
+  ]);
+  ```
+
+  `$bucket` is `$disk->getConfig()['bucket']`. Catch `S3Exception` and refuse
+  the field on a 404, 412 (the file changed) or 416 (it is empty).
 - It needs `RSC_SIGNING_SECRET` in production, the bucket's CORS allowing the
   site, the bucket in `connect-src` under a CSP, and a lifecycle rule that
   empties the temporary prefix.
