@@ -177,6 +177,7 @@ dataset('what an agent must be told', [
     'an admin upload goes straight to the bucket with presign and claim; claim checks the bytes and copies' => ['temporaryUploadUrl(', 'check the type from them and the size', 'never move it'],
     'a form asks before what was typed is lost with warnUnsaved, or <UnsavedChanges> for its own dialog' => ['`<Form warnUnsaved>`', '@rsc-kit/core/unsaved-changes', 'askToLeave('],
     'an admin form asks before leaving unsaved, and unsavedChanges: false turns it off' => ['definePanel({ unsavedChanges: false })'],
+    'an upload\'s claim copies only the file it checked, by its ETag, and with the type it read' => ["'CopySourceIfMatch' => \$sent['ETag']", 'not with `$disk->copy()`'],
 ]);
 
 it('says it', function (string $needle) use ($skill) {
