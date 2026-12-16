@@ -949,6 +949,15 @@ export function NewOrder() {
 - `optimistic={(data) => addOptimistic(data)}` pairs with React's
   `useOptimistic`; a failure takes it back.
 - `resetOnSuccess` is on by default.
+- An edit form that loses work when someone leaves: `<Form warnUnsaved>` (core
+  0.57), in a server component too. It asks before a `<Link>`, a reload or a
+  closed tab, and stops once the form is saved. A string is the question a
+  link asks. Back does not ask: the page is held with what was typed. Do not
+  write a `beforeunload` listener. For the app's own dialog put
+  `<UnsavedChanges>{({ open, stay, leave }) => ...}</UnsavedChanges>` from
+  `@rsc-kit/core/unsaved-changes` inside the form instead of the flag; give it
+  `when={...}` for an editor that is not a `<Form>`. A button that leaves - a
+  sign-out, a team switch - goes through `askToLeave(() => ...)` from there.
 - Posted before its JavaScript loads, or with it off (core 0.55), a refused
   form comes back with what was typed - text only, never a field whose name
   contains `password`, as Laravel's `withInput()` - a refusal not about a
@@ -1304,6 +1313,12 @@ resources/js/app/[...path]/middleware.ts  export default site.middleware
 - A looked-up page is kept with `cache()` for 60 seconds. A save in the panel
   calls `changed('press:pages')`; a write straight to the database shows on
   expiry, or at once after `Rsc::changed('press:pages')`.
+
+**Unsaved changes** (press 0.57): a record form asks before it is left, in the
+panel's own dialog. `definePanel({ unsavedChanges: false })` turns it off, and
+the words are `messages`: `leaveUnsaved`, `leaveUnsavedDescription`, `leave`,
+`stay`. A theme of your own gets `unsavedChanges` in its `Form` props and has
+to act on it.
 
 **Uploads**: `fields: { photo: { type: 'image', storage, maxSize } }` on a
 `z.url()` property (`type: 'file'` with `accept: '.pdf'` for documents), in a
