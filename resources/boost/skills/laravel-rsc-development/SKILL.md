@@ -496,6 +496,18 @@ link-preview crawler is answered once the page has finished, so it gets the
 real 404. When it must be a 404 for everyone, decide whether the page exists in
 `middleware.ts`.
 
+An error no `error.tsx` catches unmounts the page, and the console that said
+why is usually gone by the time anyone looks. From core 0.58 the last error a
+page threw is kept in the tab's `sessionStorage`, through reloads:
+`JSON.parse(sessionStorage.getItem('rsc-kit:error'))` is `{ url, at, error }`,
+the stack as text - read it in the tab's inspector after the page went blank.
+To send each one to a tracker as it happens, export `onError` from
+`resources/js/instrumentation-client.ts`, beside `app/`. The page imports that
+file before anything else, so its top level is where Sentry or an analytics
+snippet starts, and `onError(error, info)` receives every error React handled
+at the root - thrown, caught by an `error.tsx`, or a hydration mismatch it
+rendered over - which `window.onerror` and `unhandledrejection` never see.
+
 ## Route Middleware
 
 `middleware.ts` names Laravel middleware for its directory and everything
@@ -729,6 +741,36 @@ import * as orders from '../../server-actions/orders'
   action's `flash()` leaves; Laravel's flash never reaches it.
 - A change that did not come from the tab - a webhook, a job, another user -
   is `Rsc::changed()`, below.
+
+### Actions run behind the page's middleware
+
+From core 0.58 an action is posted to the url of the page it was called from,
+and a query is asked of that url (`GET /orders?_rsc_query=...`). So the page's
+`middleware.ts` runs before the action, and whatever guards that url in front
+of the app - a proxy rule, Cloudflare Access - guards the action too.
+
+- In a build a page answers only the actions and queries its own files import
+  - the page, its layouts, and the components they import - export by export:
+  `import { cancel } from '../../server-actions/orders'` answers `cancel`, not
+  the `refund` beside it; `import * as orders` answers all of them. Any other
+  id is a 404, the same as an id that does not exist. In development every
+  page answers every action, and the dev server warns where a build will 404.
+- So an action is as open as the most open page that imports it. Keep its own
+  `#[Middleware]` or `#[Authorize]` as well as the page's `middleware.ts`.
+  They are two host calls, so a Laravel guard on both is asked twice. (A
+  JavaScript middleware and action share one request: a lookup wrapped in
+  `cache()` from `@rsc-kit/core/cache` runs once across both.)
+- With Laravel in front, a page url the app also routes for POST - Fortify's
+  `/login`, `/register`, `/forgot-password`, `/two-factor-challenge`,
+  `/user/confirm-password` - sent the action to the app's controller. Use
+  rsc-kit/laravel 0.39.3 or newer with core 0.58: it hands a POST marked as an
+  action to the page, and every other POST still reaches the app's route.
+- An answer the app did not give reloads the page once instead of failing the
+  call: a sign-in redirect, 401 or 403 from something in front of the app
+  (Cloudflare Access, nginx `auth_request`, basic auth), or the 404 a tab left
+  open across a deploy gets for an action id the new build lacks. The app's
+  own answers carry `X-RSC-Answered`, which is how the browser tells them
+  apart. Nothing to handle in code. A reload loses what was typed, so a `<Form warnUnsaved>` asks first.
 
 ### Every action says who may call it
 
@@ -984,6 +1026,13 @@ export function NewOrder() {
   `onClick={async () => (await validate('email')) && setStep(2)}`. Keep every
   step's fields in the form (hidden, not unmounted) so the last submit sends
   them. There is no `usePrecognition` and no `laravel-precognition` package.
+- `precognitive={['email']}` (core 0.59) asks Laravel only about the fields it
+  lists, as they are left - the `unique:users,email` no browser can know - and
+  the rest wait for the submit. It takes the names `error()` does; an empty
+  list asks about nothing. `validateInBrowser('name', 'email')` checks the
+  form's schema alone and never asks the server, whatever `precognitive` says:
+  a wizard step whose server checks can wait for the submit is
+  `onClick={async () => (await validateInBrowser('name')) && setStep(2)}`.
 - A `FormRequest` with a `schema()` (0.34, Laravel 13.43+) is checked in the
   browser with no `schema` prop and no round trip: `<Form action={store}>`
   checks on blur and submit, and the messages are Laravel's own - rendered at
@@ -1313,6 +1362,15 @@ resources/js/app/[...path]/middleware.ts  export default site.middleware
 - A looked-up page is kept with `cache()` for 60 seconds. A save in the panel
   calls `changed('press:pages')`; a write straight to the database shows on
   expiry, or at once after `Rsc::changed('press:pages')`.
+
+**Checked as it is typed** (press 0.59): a resource form checks its
+schema's JSON Schema in the browser - formats, choices, lengths - as each field
+is left and before a submit, with nothing to set; the messages are the `check*`
+keys in `messages`. To ask the server about a field as it is left (an email
+already taken), name it: `precognitive: ['email']` on the resource or the
+blueprint, `true` for every field. On a create form with steps,
+`steps: { server: false }` checks each step in the browser alone and leaves
+the server's checks to the submit.
 
 **Unsaved changes** (press 0.57): a record form asks before it is left, in the
 panel's own dialog. `definePanel({ unsavedChanges: false })` turns it off, and
@@ -1663,6 +1721,13 @@ npm ci && npm run build
   5 s), calls `shutdown()` from `instrumentation.ts` to close what it opened,
   and exits (core 0.54: as soon as the requests are done). A queue worker or
   `php artisan` process is Laravel's and stops on its own.
+
+- Tracing (core 0.58): register an OpenTelemetry SDK inside `register()` in
+  `resources/js/instrumentation.ts` and every request is traced - the route,
+  each render until its stream ends, middleware, actions, queries and each
+  `rpc()` call - with no context manager. Each `rpc()` call sends a
+  `traceparent` header; rsc-kit/laravel reads none, so Laravel's side joins
+  the same trace only through a PHP OpenTelemetry SDK that reads it.
 
 - The build runs `rsc:host-manifest`, so PHP must boot on the build machine,
   and the functions pages read, so it needs the database and `APP_URL`
