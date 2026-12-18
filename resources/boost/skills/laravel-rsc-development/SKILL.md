@@ -56,7 +56,8 @@ Follow these on every change; each is explained below.
   the root layout's metadata, which the renderer reads from the app's `.env`.
   Unset or empty is no base and the urls stay relative, so the line is safe
   where `APP_URL` exists only at runtime; in dev a relative share url with no
-  base warns once.
+  base warns once. A stored page is not rendered again, so the build lists every
+  stored page whose share urls it left relative: give the build `APP_URL` too.
 - **Never edit generated files:** `resources/js/server-actions/`,
   `rsc-host.json`, `.rsc-kit/`. Change the PHP they are generated from.
 - **Secrets are generated, never invented or committed:** `php artisan
