@@ -41,6 +41,9 @@ abstract class TestCase extends OrchestraTestCase
                 Route::get('/api/health', fn () => 'mine');
                 Route::post('/api/health', fn () => 'posted here');
                 Route::get('/login', fn () => 'laravel login');
+                Route::post('/login', fn () => 'laravel login posted');
+                // As Fortify does: a POST of its own at a url the tree has a page for.
+                Route::post('/account/settings', fn () => 'laravel settings posted');
                 Route::get('/gitlab/connect', fn () => 'laravel gitlab connect');
                 Route::get('/legacy-orders/{id}', fn () => 'mine')->name('orders.id');
                 Route::get('/reports', fn () => 'mine')->name('reports.index');

@@ -2,9 +2,11 @@
 
 namespace RscKit;
 
+use Illuminate\Contracts\Http\Kernel as HttpKernel;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Console\AboutCommand;
+use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\RouteCollection;
@@ -19,6 +21,7 @@ use RscKit\Console\PruneVersionsCommand;
 use RscKit\Console\RscCacheCommand;
 use RscKit\Console\RscClearCommand;
 use RscKit\Console\RscHostManifestCommand;
+use RscKit\Http\ActionsReachTheirPage;
 use RscKit\Http\HostCallController;
 use RscKit\Http\HostCallDispatcher;
 use RscKit\Http\RendererProxy;
@@ -140,6 +143,15 @@ class RscKitServiceProvider extends ServiceProvider
 
         $this->registerHostCallEndpoint();
         $this->registerRendererFallback();
+
+        // Before routing, after the kernel's own global middleware (trusted
+        // proxies, maintenance mode): an action posted to its page's url is
+        // the page's, whatever the application routes there for POST.
+        $kernel = $this->app->make(HttpKernel::class);
+
+        if ($kernel instanceof Kernel) {
+            $kernel->pushMiddleware(ActionsReachTheirPage::class);
+        }
 
         // After every provider, routes/web.php included. Laravel keeps one
         // route per method and uri and the last one registered is it, so a

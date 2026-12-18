@@ -3,6 +3,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Routing\CompiledRouteCollection;
 use Illuminate\Support\Facades\URL;
+use RscKit\Http\RendererProxy;
 
 // Decided before the package boots, so it is set as the file loads: a route
 // table the build would have written, with a page at /, a param, a
@@ -88,6 +89,30 @@ it("routes a route.ts's methods, and leaves the rest to the app", function () {
     $this->get('/api/health')->assertStatus(502);
     // The route.ts exports GET only; a POST is still Laravel's.
     $this->post('/api/health')->assertOk()->assertSee('posted here');
+});
+
+// From core 0.58 an action is posted to its page's url. Pages are GET and
+// HEAD routes, so where the application also routes POST - Fortify's /login,
+// /register - the action reached the application's controller instead.
+it("hands an action posted to its page's url to the renderer, though the app routes POST there", function () {
+    $this->post('/account/settings', [], ['X-RSC-Action' => 'abc123'])->assertStatus(502);
+    // Without JavaScript the form names the action in a field instead.
+    $this->post('/account/settings', ['$ACTION_ID_abc123' => ''])->assertStatus(502);
+    $this->post('/account/settings', ['$ACTION_REF_1' => '', '$ACTION_1:0' => '{"id":"abc123","bound":null}'])->assertStatus(502);
+});
+
+it('leaves every other post to the route the app gave it', function () {
+    // Not an action: Fortify's own POST still answers whatever posts to it.
+    $this->post('/account/settings', ['email' => 'ada@example.com'])->assertOk()->assertSee('laravel settings posted');
+    // An action marker at a url that is not a page of the tree.
+    $this->post('/login', [], ['X-RSC-Action' => 'abc123'])->assertOk()->assertSee('laravel login posted');
+});
+
+it('runs the page route with the web group, as a page is run', function () {
+    $this->post('/account/settings', [], ['X-RSC-Action' => 'abc123'])->assertStatus(502);
+
+    expect(app('router')->current()?->getControllerClass())->toBe(RendererProxy::class)
+        ->and(app('router')->current()?->gatherMiddleware())->toContain('web');
 });
 
 it('leaves a url the tree does not have to the app', function () {
