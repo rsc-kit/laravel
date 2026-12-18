@@ -188,6 +188,12 @@ dataset('what an agent must be told', [
     'an answer without X-RSC-Answered reloads the page once' => ['reloads the page once', '`X-RSC-Answered`'],
     'precognitive takes a list of fields, and validateInBrowser checks the schema alone' => ["`precognitive={['email']}`", '`validateInBrowser('],
     'a press form checks its JSON Schema in the browser, precognitive lists fields, steps: { server: false }' => ["`precognitive: ['email']`", '`steps: { server: false }`'],
+    'a press field is disabled or required under a condition, all/any combine, and facts are the server\'s' => ['disabled: { when', '`all: [...]` and', 'so the facts are never sent'],
+    'a block\'s field conditions name a field of the same block' => ['name a field of the same block'],
+    'a relation is narrowed by where, asked through the related resource\'s filters' => ["where: { country_id: 'country' }", "`filters: ['country_id']`"],
+    'an array of an enum or of relation ids is a select of several; an array of objects is a list of rows, unique per list' => ['`tags: z.array(z.enum(', '`items: z.array(z.object(', '`unique: true` on a row\'s'],
+    'a custom field\'s values and the render prop\'s values are the form as it is typed' => ["typeof values.name === 'string'", 'values?.body'],
+    'press steps, duplicate, quickCreate, TZ and the panel\'s own pages' => ['`steps: true` shows', "`duplicate: { except: ['sku'] }`", '`quickCreate: true`', '`TZ=`', "nav: [{ label: 'Settings'"],
 ]);
 
 it('says it', function (string $needle) use ($skill) {

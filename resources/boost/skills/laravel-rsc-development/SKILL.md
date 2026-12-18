@@ -1026,6 +1026,9 @@ export function NewOrder() {
   `onClick={async () => (await validate('email')) && setStep(2)}`. Keep every
   step's fields in the form (hidden, not unmounted) so the last submit sends
   them. There is no `usePrecognition` and no `laravel-precognition` package.
+- `values` in the render prop is what the form would post now - for a
+  counter, a preview: `{String(values?.body ?? '').length} / 280`. It is `null`
+  until the form is in the page and nothing in it is checked.
 - `precognitive={['email']}` (core 0.59) asks Laravel only about the fields it
   lists, as they are left - the `unique:users,email` no browser can know - and
   the rest wait for the submit. It takes the names `error()` does; an empty
@@ -1334,6 +1337,18 @@ export const contact = defineBlueprint({
   the name is typed, until it is edited. A hidden field is not sent. A
   `required_if:topic,sales` rule is read as `visible`, required when shown
   (rsc-kit/laravel 0.20) - so write the rule, not the override.
+- `disabled` and `required` take the same conditions (press 0.58):
+  `aggregation: { disabled: { when: 'window', not: 'raw' } }` greys it out
+  (not sent; an edited record keeps its value), and
+  `due_date: { required: { when: 'collection', is: 'send_invoice' } }` asks for
+  it while it holds - keep that field optional in the schema. `all: [...]` and
+  `any: [...]` combine and nest, and an option can carry its own `visible`.
+  `{ editing: true }` holds while a record is edited, and `{ fact: 'mode', is:
+  'test' }` reads the blueprint's `facts: async () => ({ ... })` (a panel has
+  its own, asked with the tenant): decided on the server before the form
+  reaches the browser, so the facts are never sent. In a page block, `when`
+  and `from` name a field of the same block, and each block reads its own -
+  in the browser and on save.
 - Every form carries a hidden `homepage` field as a bot trap: filled in, the
   submission is answered as a success and dropped, and nothing is called.
   So no field may be named `homepage`. It is not a CAPTCHA - add
@@ -1362,6 +1377,42 @@ resources/js/app/[...path]/middleware.ts  export default site.middleware
 - A looked-up page is kept with `cache()` for 60 seconds. A save in the panel
   calls `changed('press:pages')`; a write straight to the database shows on
   expiry, or at once after `Rsc::changed('press:pages')`.
+
+**A resource's form** (press 0.58), beyond plain fields:
+
+- Picking several: `tags: z.array(z.enum(['new', 'sale', 'gift']))` is a
+  select of several saved as the array (`[]` when none - add `.min(1)` to ask
+  for one), and `categoryIds: z.array(z.number().int())` with
+  `{ relation: 'categories' }` picks several rows, each checked as one pick is.
+- Rows: `items: z.array(z.object({ ... }))` is a list the editor adds to,
+  orders and removes from; `fields: { items: { fields: { ... } } }` says what a
+  row's schema cannot, and a row's conditions name a field of the same row. No
+  list, blocks or write-only field inside a row. `unique: true` on a row's
+  select offers each value to one row only, and a save sending one twice is
+  refused under the later row.
+- Choices that follow another field:
+  `cityId: { relation: 'cities', where: { country_id: 'country' } }` offers the
+  cities of the country picked, and a save checks the row it was sent. A
+  related resource that pages on the server (the default) is asked for its
+  rows as the field changes, through its own filters, so it declares each
+  column: `filters: ['country_id']` on `cities`. An option of a select can
+  carry its own `visible` the same way, also checked on save.
+- A custom field's `values` prop is the rest of the form as the visitor types,
+  read as the save reads it (`typeof values.name === 'string'`); nothing in it
+  is checked, so work a charged figure out again on save.
+- `steps: true` shows the create form one section at a time; Next asks the
+  save about that step's fields and writes nothing.
+- `duplicate: { except: ['sku'] }` offers Duplicate, opening the create form
+  filled from the record, minus `except`, files and write-only fields.
+  `duplicate: true` copies everything else.
+- `quickCreate: true` creates the resource in a sheet from its list page, and
+  from a **+** beside every relation select that points at it.
+- A `datetime` field is in the renderer's zone and saved as the instant: set
+  `TZ=` on the renderer to the zone editors work in (usually
+  `APP_TIMEZONE`'s); without it, UTC.
+- A page of your own (settings, a report) goes in the panel's folder, inside
+  its layout and guard, linked from the sidebar:
+  `definePanel({ nav: [{ label: 'Settings', href: 'settings', icon: Settings }] })`.
 
 **Checked as it is typed** (press 0.59): a resource form checks its
 schema's JSON Schema in the browser - formats, choices, lengths - as each field
