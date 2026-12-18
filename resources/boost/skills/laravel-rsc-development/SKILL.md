@@ -52,6 +52,11 @@ Follow these on every change; each is explained below.
   every page it answers. A page that exports `openGraph.images` replaces the
   site's image rather than adding a second `og:image` behind it; the nearer of
   the file and the export wins, and in the same folder the file does.
+  Share urls need the site's address: `metadataBase: process.env.APP_URL` in
+  the root layout's metadata, which the renderer reads from the app's `.env`.
+  Unset or empty is no base and the urls stay relative, so the line is safe
+  where `APP_URL` exists only at runtime; in dev a relative share url with no
+  base warns once.
 - **Never edit generated files:** `resources/js/server-actions/`,
   `rsc-host.json`, `.rsc-kit/`. Change the PHP they are generated from.
 - **Secrets are generated, never invented or committed:** `php artisan

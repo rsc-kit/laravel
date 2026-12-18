@@ -194,6 +194,7 @@ dataset('what an agent must be told', [
     'an array of an enum or of relation ids is a select of several; an array of objects is a list of rows, unique per list' => ['`tags: z.array(z.enum(', '`items: z.array(z.object(', '`unique: true` on a row\'s'],
     'a custom field\'s values and the render prop\'s values are the form as it is typed' => ["typeof values.name === 'string'", 'values?.body'],
     'press steps, duplicate, quickCreate, TZ and the panel\'s own pages' => ['`steps: true` shows', "`duplicate: { except: ['sku'] }`", '`quickCreate: true`', '`TZ=`', "nav: [{ label: 'Settings'"],
+    'metadataBase may come from the environment, and unset is no base' => ['metadataBase: process.env.APP_URL', 'Unset or empty is no base'],
 ]);
 
 it('says it', function (string $needle) use ($skill) {
