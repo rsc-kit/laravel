@@ -52,6 +52,16 @@ Follow these on every change; each is explained below.
   every page it answers. A page that exports `openGraph.images` replaces the
   site's image rather than adding a second `og:image` behind it; the nearer of
   the file and the export wins, and in the same folder the file does.
+  Share urls need the site's address: `metadataBase: process.env.APP_URL` in
+  the root layout's metadata, which the renderer reads from the app's `.env`.
+  Unset or empty is no base and the urls stay relative, so the line is safe
+  where `APP_URL` exists only at runtime; in dev a relative share url with no
+  base warns once. A stored page is not rendered again, so the build lists every
+  stored page whose share urls it left relative: give the build `APP_URL` too.
+  A build that cannot be given the address (one build, many domains) leaves the
+  pages to their first visit instead - `export const revalidate = 31536000` and
+  `export const prerender = false` in the root layout - and each is kept from
+  there with the runtime `APP_URL`.
 - **Never edit generated files:** `resources/js/server-actions/`,
   `rsc-host.json`, `.rsc-kit/`. Change the PHP they are generated from.
 - **Secrets are generated, never invented or committed:** `php artisan
