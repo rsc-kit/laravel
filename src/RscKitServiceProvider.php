@@ -399,9 +399,10 @@ class RscKitServiceProvider extends ServiceProvider
         // app booted before `vite dev` would serve 404s until it restarted.
         //
         // Every method, not Route::fallback(), which registers GET and HEAD
-        // only. A server action is a POST to /_rsc/action — a path Laravel does
-        // not route — so the GET-only fallback matched the uri, refused the
-        // method, and answered 405. The action never reached the renderer, and
+        // only. A server action is a POST to its page's url, and where Laravel
+        // routes no url of that page - a page the route table does not list
+        // yet, in development - the GET-only fallback matched the uri, refused
+        // the method, and answered 405. The action never reached the renderer, and
         // the browser decoded a failed row and unmounted the document: a blank
         // page, from a working application, for every action ever submitted
         // through this proxy.
