@@ -106,6 +106,14 @@ boots a fresh application, this callback runs in it - so they are not
 registered again on each request, unless `routes.json` is newer than the
 cache. Every host call of a render paid that rebuild, a few microseconds a page.
 
+Pages are GET and HEAD routes, but from core 0.58 an action is POSTed to its
+page's url - and Laravel keeps one route per method and url, so Fortify's
+`POST /login` took the login page's action. `ActionsReachTheirPage`, a global
+middleware that runs before routing, hands a POST the engine marked as an
+action (`X-RSC-Action`, or `$ACTION_ID_`/`$ACTION_REF_` without JavaScript) to
+the page route a GET of that url would match. Every other POST is routed as
+before.
+
 ### A Refusal Must Never Look Like Silence
 
 Two places decide whether a page renders, and both fail closed on purpose.
