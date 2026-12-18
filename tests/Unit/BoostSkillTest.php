@@ -178,6 +178,16 @@ dataset('what an agent must be told', [
     'a form asks before what was typed is lost with warnUnsaved, or <UnsavedChanges> for its own dialog' => ['`<Form warnUnsaved>`', '@rsc-kit/core/unsaved-changes', 'askToLeave('],
     'an admin form asks before leaving unsaved, and unsavedChanges: false turns it off' => ['definePanel({ unsavedChanges: false })'],
     'an upload\'s claim copies only the file it checked, by its ETag, and with the type it read' => ["'CopySourceIfMatch' => \$sent['ETag']", 'not with `$disk->copy()`'],
+    'the last error a page threw is kept in sessionStorage under rsc-kit:error' => ["sessionStorage.getItem('rsc-kit:error')"],
+    'instrumentation-client.ts runs before hydration, and its onError gets every error React handled at the root' => ['`resources/js/instrumentation-client.ts`', 'which `window.onerror` and `unhandledrejection` never see'],
+    'an OpenTelemetry SDK in instrumentation.ts traces every request, and rpc() sends traceparent' => ['register an OpenTelemetry SDK inside `register()`', '`traceparent` header'],
+    'an action is posted to its page\'s url and runs behind that page\'s middleware; a build answers only what the page imports' => ["### Actions run behind the page's middleware", 'export by export', 'the dev server warns where a build will 404'],
+    'a query is asked of its page\'s url' => ['a query is asked of that url'],
+    'a page\'s middleware and an action\'s guard are two host calls in Laravel; cache() shares a JS lookup' => ['They are two host calls', '`cache()` from `@rsc-kit/core/cache` runs once across both'],
+    'an action at a url the app routes for POST needs rsc-kit/laravel 0.39.3' => ['rsc-kit/laravel 0.39.3 or newer with core 0.58'],
+    'an answer without X-RSC-Answered reloads the page once' => ['reloads the page once', '`X-RSC-Answered`'],
+    'precognitive takes a list of fields, and validateInBrowser checks the schema alone' => ["`precognitive={['email']}`", '`validateInBrowser('],
+    'a press form checks its JSON Schema in the browser, precognitive lists fields, steps: { server: false }' => ["`precognitive: ['email']`", '`steps: { server: false }`'],
 ]);
 
 it('says it', function (string $needle) use ($skill) {
