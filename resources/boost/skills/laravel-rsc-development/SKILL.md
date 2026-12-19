@@ -1397,6 +1397,42 @@ resources/js/app/[...path]/middleware.ts  export default site.middleware
   calls `changed('press:pages')`; a write straight to the database shows on
   expiry, or at once after `Rsc::changed('press:pages')`.
 
+**A page's own fields** (press 0.64), all optional on `definePages`:
+
+```ts
+export const site = definePages({
+  blocks,
+  source,
+  schema: z.object({
+    kind: z.enum(['page', 'post']).default('page'),
+    publishAt: z.iso.datetime({ local: true }).optional(),
+  }),
+  table: (col) => [col.badge('kind'), col.date('publishAt').sortable()],
+  filters: ['kind'],
+  duplicate: { except: ['publishAt'] },
+  metadata: (page, metadata) => ({ ...metadata, openGraph: { title: page.title } }),
+  live: (page) => page.published && (!page.publishAt || new Date(page.publishAt) <= new Date()),
+})
+```
+
+- `schema` adds columns of the app's own to the form (a name press uses
+  throws); `fields` says what the schema cannot, `table` and `filters` show
+  them in the panel's list. Add the columns to the pages table yourself.
+- `live: (page)` decides whether a visitor is served the page (default
+  `page.published`), checked on every visit after the cache. A sitemap, menu
+  or index filters with `site.live`, never `published`.
+- Nothing is saved when a publish date passes: schedule a job at the date
+  that calls `Rsc::changed('press:pages')`, which purges the stored copy and
+  a CDN's through `Cache-Tag`.
+- **Duplicate** is on the pages table; a copy drops the slug and Published,
+  `duplicate.except` adds your own fields, and a copy saved with no slug is
+  refused.
+- **A blog** is pages under `blog/` with the `kind` field, in the same
+  `definePages` - never a second one, whose Preview and sitemap urls would
+  miss the prefix. The archive is `resources/js/app/blog/page.tsx`, and it
+  leaves out scheduled posts in its own query (`where publish_at <= now()`),
+  not by filtering a page of results afterwards, which leaves the page short.
+
 **A resource's form** (press 0.58), beyond plain fields:
 
 - Picking several: `tags: z.array(z.enum(['new', 'sale', 'gift']))` is a

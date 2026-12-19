@@ -195,6 +195,7 @@ dataset('what an agent must be told', [
     'a custom field\'s values and the render prop\'s values are the form as it is typed' => ["typeof values.name === 'string'", 'values?.body'],
     'press steps, duplicate, quickCreate, TZ and the panel\'s own pages' => ['`steps: true` shows', "`duplicate: { except: ['sku'] }`", '`quickCreate: true`', '`TZ=`', "nav: [{ label: 'Settings'"],
     'a page replaces a blueprint\'s done for itself; a press list page is stored with its heading by panel.staticParams' => ['<signup.Form done=', 'generateStaticParams = panel.staticParams'],
+    'press pages take own fields, table columns and filters, live and duplicate.except; a blog is pages under blog/' => ['live: (page)', 'site.live', '`duplicate.except`', 'pages under `blog/`', "filters: ['kind']"],
     'metadataBase may come from the environment, and unset is no base' => ['metadataBase: process.env.APP_URL', 'Unset or empty is no base', 'the build lists every stored page', 'A build that cannot be given the address'],
 ]);
 
