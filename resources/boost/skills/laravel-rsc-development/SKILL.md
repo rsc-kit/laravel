@@ -1247,6 +1247,7 @@ layout.tsx                         export default panel.Layout
 page.tsx                           export default panel.Dashboard
 [resource]/page.tsx                export const params = resourceParams
                                    export const searchParams = listSearch
+                                   export const generateStaticParams = panel.staticParams
                                    export default panel.Index
 [resource]/admin-table.section.tsx export default panel.Table
 [resource]/new/page.tsx            export const params = resourceParams
@@ -1255,6 +1256,10 @@ page.tsx                           export default panel.Dashboard
                                    export default panel.Edit
 ```
 
+- `generateStaticParams = panel.staticParams` (press 0.62) lets the build store
+  each resource's list with its heading drawn: the heading comes from the
+  resource definition, and only the rows, New and the actions wait for the
+  visitor. Without it the list is still correct, rendered on each visit.
 - The header has a Light / Dark / System menu, System by default. The root
   layout's `<html>` needs `suppressHydrationWarning`, because the theme is set
   before React hydrates.
@@ -1320,6 +1325,10 @@ export const contact = defineBlueprint({
   done: 'Thanks - we will be in touch.',  // or redirect: '/thanks', never both
 })
 ```
+
+A page can thank its visitors in its own words: `<signup.Form done="You're on
+the list!" />` replaces the blueprint's `done` on that page alone (press 0.62).
+It is refused on a blueprint with `redirect`.
 
 - `actions` is `{ create, update }`, either or both, each the generated
   action, never a string (`'Contact.send'` throws).
