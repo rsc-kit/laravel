@@ -308,3 +308,51 @@ describe('what a guard put on the request', function () {
         callFromPage('Team.update', [[]], ['url' => 'http://localhost/teams', 'params' => []])->assertOk()->assertJson(['result' => 'acme']);
     });
 });
+
+// A form posted from several pages - a contact form in a site's footer - can
+// say which one each message came from: the page is the call's Referer, as
+// the browser's would have been on the form's own post.
+class RemembersItsPage
+{
+    #[PublicAction]
+    public function send(Request $request): array
+    {
+        return ['previous' => url()->previous(), 'referer' => $request->headers->get('referer')];
+    }
+
+    #[PublicAction]
+    public function sendForm(SendFromPage $request): ?string
+    {
+        return $request->headers->get('referer');
+    }
+}
+
+class SendFromPage extends FormRequest
+{
+    public function rules(): array
+    {
+        return [];
+    }
+}
+
+describe('which page a form was sent from', function () {
+    beforeEach(function () {
+        $registry = app(CallableRegistry::class);
+        $registry->register('Contact.send', [RemembersItsPage::class, 'send']);
+        $registry->register('Contact.sendForm', [RemembersItsPage::class, 'sendForm']);
+    });
+
+    it('is url()->previous() and the Referer, query included', function () {
+        $url = 'http://localhost/pricing?plan=pro';
+
+        callFromPage('Contact.send', [[]], ['url' => $url, 'params' => []])
+            ->assertOk()
+            ->assertJson(['result' => ['previous' => $url, 'referer' => $url]]);
+    });
+
+    it('reaches a FormRequest', function () {
+        callFromPage('Contact.sendForm', [[]], ['url' => 'http://localhost/contact', 'params' => []])
+            ->assertOk()
+            ->assertJson(['result' => 'http://localhost/contact']);
+    });
+});

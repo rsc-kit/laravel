@@ -1330,6 +1330,13 @@ A page can thank its visitors in its own words: `<signup.Form done="You're on
 the list!" />` replaces the blueprint's `done` on that page alone (press 0.62).
 It is refused on a blueprint with `redirect`.
 
+Which page a form was sent from: the action reads it as its Referer -
+`url()->previous()`, or `$request->headers->get('referer')` on the
+`FormRequest` - the page's full url, query included, with or without
+JavaScript. A contact form on many pages stores it beside the message. Do not
+add a hidden field for it. (A schema blueprint's `handle` reads the same page
+as `url()` from `@rsc-kit/core/request`.)
+
 - `actions` is `{ create, update }`, either or both, each the generated
   action, never a string (`'Contact.send'` throws).
   So the class is in `app/Rsc/Actions`: one in `app/Rsc` is rpc only and has
