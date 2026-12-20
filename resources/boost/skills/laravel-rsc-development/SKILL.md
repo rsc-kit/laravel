@@ -342,6 +342,35 @@ async function TeamName({ params }) {
 }
 ```
 
+### The query string
+
+A page that exports no `searchParams` schema is handed
+`Promise<URLSearchParams>`. Read a value with `get`, under `<Suspense>` so the
+rest of the page is still stored:
+
+```tsx
+export default function Login({ searchParams }: { searchParams: Promise<URLSearchParams> }) {
+  return (
+    <Suspense>
+      <AuthError searchParams={searchParams} />
+    </Suspense>
+  )
+}
+
+async function AuthError({ searchParams }: { searchParams: Promise<URLSearchParams> }) {
+  const error = (await searchParams).get('error')
+  // …
+}
+```
+
+Never type it `Promise<{ error?: string }>` and destructure: with no schema
+behind it that is `undefined` on every request. From core 0.65 the typecheck
+fails such a page in `.rsc-kit/rsc-pages.ts`, naming the page and what it
+receives - which needs `".rsc-kit/**/*"` in tsconfig's `include`, not only
+`.rsc-kit/*.d.ts`. For a parsed, typed object, export a `searchParams` schema
+beside the page and type the props `PageProps<never, typeof searchParams>`
+from `@rsc-kit/core/route-schema`.
+
 ### Several languages
 
 The pages live under `app/[locale]/`, and `[locale]/layout.tsx` writes

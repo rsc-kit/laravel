@@ -198,6 +198,7 @@ dataset('what an agent must be told', [
     'an action reads the page its form was sent from as its Referer, and a handle as url()' => ['Which page a form was sent from', 'url()->previous()'],
     'press pages take own fields, table columns and filters, live and duplicate.except; a blog is pages under blog/' => ['live: (page)', 'site.live', '`duplicate.except`', 'pages under `blog/`', "filters: ['kind']"],
     'metadataBase may come from the environment, and unset is no base' => ['metadataBase: process.env.APP_URL', 'Unset or empty is no base', 'the build lists every stored page', 'A build that cannot be given the address'],
+    'without a searchParams schema a page reads a URLSearchParams, and the typecheck fails one typed as an object' => ["(await searchParams).get('error')", '`.rsc-kit/rsc-pages.ts`'],
 ]);
 
 it('says it', function (string $needle) use ($skill) {
